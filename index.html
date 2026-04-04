@@ -146,6 +146,31 @@
     .pin-btn.wide:hover { background:#c94420; }
     .pin-btn.del    { background:#f8d7da; color:#dc3545; }
     .pin-btn.del:hover { background:#f5c0c4; }
+
+    /* ── MOBILE VIEW ── */
+    [data-mobile="1"] html,
+    [data-mobile="1"] body { height:auto !important; overflow:auto !important; }
+    [data-mobile="1"] .container-fluid { flex:none !important; overflow:visible !important; }
+    [data-mobile="1"] .main-row { flex-wrap:wrap !important; min-height:0 !important; }
+    [data-mobile="1"] #form-col { width:100% !important; max-width:100% !important; overflow:visible !important; }
+    [data-mobile="1"] .right-col { width:100% !important; max-width:100% !important; overflow:visible !important; min-height:0 !important; }
+    [data-mobile="1"] .table-responsive { display:none !important; }
+    [data-mobile="1"] #chart-wrap { display:none !important; }
+    [data-mobile="1"] #mobile-btn { background:#fd7e14 !important; border-color:#fd7e14 !important; color:#fff !important; }
+    /* Cards */
+    #card-list { display:none; padding-bottom:2rem; }
+    [data-mobile="1"] #card-list { display:flex; flex-direction:column; gap:.5rem; }
+    .mob-card { background:var(--surface); border-radius:10px; padding:.75rem 1rem; box-shadow:0 1px 5px var(--shadow); border-left:4px solid var(--border); }
+    .mob-card.mob-desp { border-left-color:#fd7e14; }
+    .mob-card.mob-comb { border-left-color:#0d6efd; }
+    [data-dark="1"] .mob-card.mob-comb { border-left-color:#7eb3ff; }
+    .mob-card-top { display:flex; justify-content:space-between; align-items:center; }
+    .mob-card-date { font-size:.8rem; color:var(--muted); }
+    .mob-card-amount { font-size:1.05rem; font-weight:700; }
+    .mob-card-obs { font-size:.83rem; color:var(--muted); margin-top:.25rem; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+    .mob-card-sub { font-size:.76rem; color:var(--muted); margin-top:.15rem; }
+    .mob-card-actions { display:flex; gap:.4rem; margin-top:.6rem; }
+    .mob-card-actions .btn { flex:1; padding:.38rem .3rem; font-size:.82rem; }
   </style>
 </head>
 <body>
@@ -243,6 +268,7 @@
     <button class="btn btn-sm btn-outline-light" onclick="window.print()" title="Imprimir"><i class="bi bi-printer"></i></button>
     <button class="btn btn-sm btn-outline-light" id="dark-btn" onclick="toggleDark()" title="Modo escuro"><i class="bi bi-moon-stars"></i></button>
     <button class="btn btn-sm btn-outline-light" onclick="openSettings()" title="Configurações"><i class="bi bi-gear"></i></button>
+    <button class="btn btn-sm btn-outline-light" id="mobile-btn" onclick="toggleMobile()" title="Versão telemóvel"><i class="bi bi-phone"></i></button>
     <button class="btn btn-sm btn-outline-warning" onclick="sairApp()" title="Sair / bloquear"><i class="bi bi-box-arrow-right"></i></button>
   </div>
 </nav>
@@ -252,8 +278,8 @@
   <!-- CAR TABS + NOVO REGISTO -->
   <div class="d-flex justify-content-between align-items-center mb-3 tabs-row">
     <ul class="nav nav-tabs mb-0 flex-grow-1" id="carTabs">
-      <li class="nav-item"><a class="nav-link active" href="#" onclick="switchCar('Focus',this)"><i class="bi bi-car-front me-1"></i>Focus</a></li>
-      <li class="nav-item"><a class="nav-link" href="#" onclick="switchCar('Captur',this)"><i class="bi bi-car-front me-1"></i>Captur</a></li>
+      <li class="nav-item"><a class="nav-link" href="#" onclick="switchCar('Focus',this)"><i class="bi bi-car-front me-1"></i>Focus</a></li>
+      <li class="nav-item"><a class="nav-link active" href="#" onclick="switchCar('Captur',this)"><i class="bi bi-car-front me-1"></i>Captur</a></li>
       <li class="nav-item"><a class="nav-link" href="#" onclick="switchCar('Corsa',this)"><i class="bi bi-car-front me-1"></i>Corsa</a></li>
     </ul>
     <button class="btn btn-accent btn-sm ms-3 fw-semibold text-nowrap" id="new-rec-btn" onclick="openForm()">
@@ -407,6 +433,7 @@
           </tbody>
         </table>
       </div>
+      <div id="card-list"></div>
       <div class="text-muted mt-1" style="font-size:.72rem" id="table-info"></div>
     </div>
   </div>
@@ -617,7 +644,8 @@ function fbSave() {
 
 // ── STATE ────────────────────────────────────────────────────────────────────
 const STORE_KEY = 'combustivel_extra_v1';
-let activeCar = 'Focus';
+let activeCar = 'Captur';
+let mobileView = localStorage.getItem('mob_view') === '1';
 let editId = null;
 let currentThumbs = [];
 let videoStream = null;
@@ -864,6 +892,46 @@ function renderTable() {
   }).join('');
 
   document.getElementById('table-info').textContent = `${data.length} de ${recs.length} registos`;
+
+  // ── CARD LIST (mobile view) ────────────────────────────────────────────────
+  const cardList = document.getElementById('card-list');
+  if (!cardList) return;
+  if (!mobileView) { cardList.innerHTML = ''; return; }
+  if (!data.length) {
+    cardList.innerHTML = '<div class="text-center text-muted py-4"><i class="bi bi-inbox fs-2 d-block mb-2"></i>Sem registos</div>';
+    return;
+  }
+  cardList.innerHTML = data.map(r => {
+    const isDesp = r.rec_type === 'desp' || (r.outras_desp > 0 && !r.litros);
+    const cardCls = isDesp ? 'mob-desp' : 'mob-comb';
+    const typeIcon = isDesp
+      ? '<i class="bi bi-receipt text-warning me-1"></i>'
+      : '<i class="bi bi-fuel-pump text-primary me-1"></i>';
+    const amount = isDesp
+      ? (r.outras_desp > 0 ? `<span class="mob-card-amount text-warning">${fmt(r.outras_desp)}</span>` : '')
+      : (r.valor > 0 ? `<span class="mob-card-amount">${fmt(r.valor)}</span>` : '');
+    const fotoIcon = (r.fotos||[]).filter(f=>f.dataUrl).length
+      ? '<i class="bi bi-images text-info ms-1"></i>' : '';
+    const sub = isDesp ? '' : [
+      r.litros > 0 ? `${fmtN(r.litros,2)} L` : '',
+      r.kms_feitos > 0 ? `${fmtN(r.kms_feitos,0)} km` : '',
+      r.media > 0 && r.media < 30 ? `${fmtN(r.media,2)} L/100` : ''
+    ].filter(Boolean).join(' · ');
+    const isLocal = r._source === 'local';
+    return `<div class="mob-card ${cardCls}">
+      <div class="mob-card-top">
+        <span class="mob-card-date">${typeIcon}${fmtDate(r.data)}${isLocal?'<span class="text-success ms-1">●</span>':''}${fotoIcon}</span>
+        ${amount}
+      </div>
+      ${r.obs ? `<div class="mob-card-obs">${r.obs}</div>` : ''}
+      ${sub ? `<div class="mob-card-sub">${sub}</div>` : ''}
+      <div class="mob-card-actions">
+        <button class="btn btn-outline-primary btn-sm" onclick="viewDetail('${r.id}')"><i class="bi bi-eye me-1"></i>Ver</button>
+        <button class="btn btn-outline-warning btn-sm" onclick="editRecord('${r.id}')"><i class="bi bi-pencil me-1"></i>Editar</button>
+        <button class="btn btn-outline-danger btn-sm" onclick="deleteRecord('${r.id}')"><i class="bi bi-trash"></i></button>
+      </div>
+    </div>`;
+  }).join('');
 }
 
 // ── CHART ─────────────────────────────────────────────────────────────────────
@@ -1399,6 +1467,19 @@ function setDark(on) {
 
 function toggleDarkFromCfg(cb) { setDark(cb.checked); }
 
+// ── MOBILE VIEW ───────────────────────────────────────────────────────────────
+function toggleMobile() {
+  mobileView = !mobileView;
+  localStorage.setItem('mob_view', mobileView ? '1' : '0');
+  applyMobileView();
+  renderAll();
+}
+function applyMobileView() {
+  document.body.dataset.mobile = mobileView ? '1' : '';
+  const btn = document.getElementById('mobile-btn');
+  if (btn) btn.title = mobileView ? 'Versão desktop' : 'Versão telemóvel';
+}
+
 // ── SETTINGS ──────────────────────────────────────────────────────────────────
 const CFG_KEY = 'combustivel_cfg_v1';
 
@@ -1675,6 +1756,7 @@ loadXlHandle().then(h => {
 
 // Carregar dados do Firebase antes de renderizar
 (async () => {
+  applyMobileView(); // restaurar preferência mobile/desktop
   // Mostrar indicador de carregamento no PIN
   const pinSub = document.getElementById('pin-sub');
   if (pinSub) { pinSub.textContent = 'A carregar dados...'; }
