@@ -222,6 +222,15 @@
   if (sessionStorage.getItem('pin_ok') === '1') {
     document.getElementById('pin-overlay').style.display = 'none';
   }
+
+  function sairApp() {
+    sessionStorage.removeItem('pin_ok');
+    _pinReady = false;
+    pinVal = '';
+    ['d0','d1','d2','d3'].forEach(id => document.getElementById(id).classList.remove('filled'));
+    document.getElementById('pin-error').textContent = '';
+    document.getElementById('pin-overlay').style.display = '';
+  }
 </script>
 
 <nav class="navbar navbar-dark px-3 py-2 d-flex justify-content-between">
@@ -234,6 +243,7 @@
     <button class="btn btn-sm btn-outline-light" onclick="window.print()" title="Imprimir"><i class="bi bi-printer"></i></button>
     <button class="btn btn-sm btn-outline-light" id="dark-btn" onclick="toggleDark()" title="Modo escuro"><i class="bi bi-moon-stars"></i></button>
     <button class="btn btn-sm btn-outline-light" onclick="openSettings()" title="Configurações"><i class="bi bi-gear"></i></button>
+    <button class="btn btn-sm btn-outline-warning" onclick="sairApp()" title="Sair / bloquear"><i class="bi bi-box-arrow-right"></i></button>
   </div>
 </nav>
 
