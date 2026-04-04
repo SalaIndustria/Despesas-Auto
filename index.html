@@ -676,7 +676,7 @@ function getBaseData(car) {
 function getRecords(car) {
   const idx     = getImgIndex();
   const deleted = getDeletedIds();
-  const extra   = JSON.parse(localStorage.getItem(STORE_KEY + '_' + car) || '[]')
+  const extra   = getLocalRecords(car)
     .filter(r => !deleted.includes(r.id));
   // Map local overrides by ID (edits to base records)
   const localById = {};
