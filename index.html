@@ -549,6 +549,13 @@ let _fbCache = { locals: { Focus:[], Captur:[], Corsa:[] }, deleted:[] };
 let _fbReady  = false;
 let _pinReady = false;
 
+// Firebase guarda arrays como objectos {0:{...},1:{...}} — converter de volta
+function fbToArray(val) {
+  if (!val) return [];
+  if (Array.isArray(val)) return val;
+  return Object.values(val);
+}
+
 async function fbLoad() {
   try {
     const snap = await Promise.race([
@@ -557,15 +564,23 @@ async function fbLoad() {
     ]);
     const val = snap.val();
     if (val) {
-      _fbCache.locals  = val.locals  || { Focus:[], Captur:[], Corsa:[] };
-      _fbCache.deleted = val.deleted || [];
+      _fbCache.locals = {
+        Focus:  fbToArray(val.locals?.Focus),
+        Captur: fbToArray(val.locals?.Captur),
+        Corsa:  fbToArray(val.locals?.Corsa),
+      };
+      _fbCache.deleted = fbToArray(val.deleted);
     }
-    console.log('Firebase OK — registos carregados');
+    console.log('Firebase OK:', JSON.stringify({
+      Focus: _fbCache.locals.Focus.length,
+      Captur: _fbCache.locals.Captur.length,
+      Corsa: _fbCache.locals.Corsa.length,
+      deleted: _fbCache.deleted.length
+    }));
     _fbReady = true;
-    if (_pinReady) renderAll(); // PIN foi inserido enquanto Firebase carregava
+    if (_pinReady) renderAll();
   } catch(e) {
     console.warn('Firebase falhou, a usar localStorage:', e);
-    // Fallback para localStorage
     ['Focus','Captur','Corsa'].forEach(car => {
       const d = localStorage.getItem('combustivel_extra_v1_' + car);
       if (d) _fbCache.locals[car] = JSON.parse(d);
