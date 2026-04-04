@@ -1,0 +1,1666 @@
+<!DOCTYPE html>
+<html lang="pt-PT">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Combustível — AAF</title>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet" />
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet" />
+  <!-- Firebase compat SDK -->
+  <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-database-compat.js"></script>
+  <style>
+    /* ── LIGHT ── */
+    :root {
+      --brand:#1a3a5c; --accent:#e8532b;
+      --bg:#f4f6fa; --surface:#fff; --surface2:#f8f9fa;
+      --border:#dee2e6; --text:#212529; --muted:#6c757d;
+      --row-desp:#fff8f0; --th-bg:#212529; --th-color:#fff;
+      --input-bg:#fff; --input-ro:#f8f9fa;
+      --tab-active:var(--brand); --shadow:rgba(0,0,0,.08);
+    }
+    /* ── DARK (ligeiramente mais claro) ── */
+    [data-dark="1"] {
+      --bg:#1c2133; --surface:#252b40; --surface2:#2e3550;
+      --border:#3c4460; --text:#dde3f0; --muted:#8e98b4;
+      --row-desp:#2e2518; --th-bg:#1a1f30; --th-color:#cfd5e8;
+      --input-bg:#1e2438; --input-ro:#191e2e;
+      --shadow:rgba(0,0,0,.35);
+    }
+    body { background:var(--bg); color:var(--text); font-family:'Segoe UI',sans-serif; font-size:.9rem; transition:background .25s,color .25s; }
+    .navbar { background:var(--brand)!important; }
+    .nav-tabs { border-bottom-color:var(--border); }
+    .nav-tabs .nav-link.active { font-weight:700; color:var(--tab-active)!important; border-bottom:3px solid var(--tab-active); background:transparent; }
+    .nav-tabs .nav-link { color:var(--muted); border-color:transparent; background:transparent; }
+    [data-dark="1"] .nav-tabs .nav-link.active { color:#7eb3ff!important; border-bottom-color:#7eb3ff; }
+    .kpi-card { border-radius:10px; padding:.8rem 1rem; background:var(--surface); box-shadow:0 1px 4px var(--shadow); }
+    .kpi-val { font-size:1.3rem; font-weight:700; }
+    .kpi-lbl { font-size:.68rem; text-transform:uppercase; letter-spacing:.06em; color:var(--muted); }
+    .table-responsive { overflow-y:auto; }
+    thead.sticky-top th { position:sticky; top:0; z-index:2; background:var(--th-bg)!important; color:var(--th-color)!important; }
+    .form-section { background:var(--surface); border-radius:10px; padding:1rem; box-shadow:0 1px 4px var(--shadow); }
+    .section-lbl { font-size:.72rem; font-weight:700; letter-spacing:.07em; text-transform:uppercase; color:var(--muted); margin-bottom:.4rem; }
+    .btn-brand { background:var(--brand); color:#fff; border:none; }
+    .btn-brand:hover { background:#14304f; color:#fff; }
+    .btn-accent { background:var(--accent); color:#fff; border:none; }
+    .btn-accent:hover { background:#c94420; color:#fff; }
+    .thumb-wrap { position:relative; display:inline-block; margin:3px; }
+    .thumb-wrap img { width:72px; height:72px; object-fit:cover; border-radius:6px; border:2px solid var(--border); cursor:pointer; }
+    .thumb-wrap .rm { position:absolute; top:-5px; right:-5px; background:var(--accent); color:#fff; border:none; border-radius:50%; width:18px; height:18px; font-size:10px; line-height:18px; text-align:center; cursor:pointer; padding:0; }
+    #video-stream { width:100%; border-radius:8px; display:none; max-height:200px; object-fit:cover; }
+    #lightbox { display:none; position:fixed; inset:0; background:rgba(0,0,0,.88); z-index:9999; align-items:center; justify-content:center; cursor:zoom-out; }
+    #lightbox img { max-width:92vw; max-height:92vh; border-radius:8px; }
+    #lightbox .xlb { position:absolute; top:14px; right:20px; color:#fff; font-size:2rem; cursor:pointer; }
+    .row-desp { background:var(--row-desp)!important; }
+    .chart-wrap { height:220px; }
+    /* save toast */
+    #save-toast { position:fixed; bottom:1.2rem; right:1.2rem; z-index:9000; min-width:260px; display:none; }
+    /* excel link indicator */
+    #xl-status { font-size:.72rem; max-width:180px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+    /* dark: form controls */
+    [data-dark="1"] .form-control, [data-dark="1"] .form-select {
+      background:var(--input-bg); color:var(--text); border-color:var(--border);
+    }
+    [data-dark="1"] .form-control[readonly], [data-dark="1"] .form-control.bg-light {
+      background:var(--input-ro)!important; color:var(--muted);
+    }
+    [data-dark="1"] .form-control::placeholder { color:var(--muted); }
+    [data-dark="1"] .form-control:focus, [data-dark="1"] .form-select:focus {
+      background:var(--input-bg); color:var(--text); border-color:#4a7dcc; box-shadow:0 0 0 .2rem rgba(74,125,204,.25);
+    }
+    /* dark: table */
+    [data-dark="1"] .table { color:var(--text); --bs-table-bg:var(--surface); --bs-table-hover-bg:var(--surface2); --bs-table-color:var(--text); --bs-table-striped-color:var(--text); }
+    [data-dark="1"] .table td, [data-dark="1"] .table th { color:var(--text)!important; }
+    [data-dark="1"] .table-hover>tbody>tr:hover>* { background:var(--surface2); color:var(--text)!important; }
+    [data-dark="1"] .border { border-color:var(--border)!important; }
+    [data-dark="1"] .bg-white { background:var(--surface)!important; }
+    [data-dark="1"] .text-dark { color:var(--text)!important; }
+    [data-dark="1"] .text-muted { color:var(--muted)!important; }
+    /* dark: modal */
+    [data-dark="1"] .modal-content { background:var(--surface); color:var(--text); border-color:var(--border); }
+    [data-dark="1"] .modal-body, [data-dark="1"] .modal-footer { border-color:var(--border); }
+    [data-dark="1"] hr { border-color:var(--border); }
+    [data-dark="1"] .table-info-row { color:var(--muted); }
+    /* dark: nav tabs */
+    [data-dark="1"] .nav-tabs { border-bottom-color:var(--border); }
+    /* settings path display */
+    #cfg-path-display { font-size:.78rem; word-break:break-all; color:var(--muted); }
+    /* form panel slide */
+    #form-col { transition: all .2s; }
+    #form-col.d-none + .col-lg-8, #form-col.d-none + [class*="col-lg"] { }
+    /* type toggle pills */
+    .type-pill { cursor:pointer; border-radius:20px; padding:.25rem .8rem; font-size:.8rem; font-weight:600; border:2px solid transparent; transition:.15s; }
+    .type-pill.active-comb { background:#0d6efd22; border-color:#0d6efd; color:#0d6efd; }
+    .type-pill.active-desp { background:#fd7e1422; border-color:#fd7e14; color:#fd7e14; }
+    [data-dark="1"] .type-pill.active-comb { background:#0d6efd33; color:#7eb3ff; border-color:#7eb3ff; }
+    [data-dark="1"] .type-pill.active-desp { background:#fd7e1433; color:#ffb067; border-color:#ffb067; }
+    /* ── LAYOUT FULL VIEWPORT ── */
+    html, body { height:100%; overflow:hidden; }
+    body { display:flex; flex-direction:column; }
+    .container-fluid { flex:1; min-height:0; display:flex; flex-direction:column; }
+    .tabs-row  { flex-shrink:0; }
+    /* main-row: Bootstrap .row já é flex; só precisamos de flex:1 e min-height:0 */
+    .main-row  { flex:1 !important; min-height:0 !important; flex-wrap:nowrap !important; align-items:stretch !important; }
+    /* form col: scroll interno */
+    #form-col  { overflow-y:auto; min-height:0; max-height:100%; }
+    /* right col: flex coluna para KPI + toolbar + chart + tabela */
+    .right-col { display:flex !important; flex-direction:column; min-height:0; overflow:hidden; }
+    #kpi-row   { flex-shrink:0; }
+    .toolbar-row { flex-shrink:0; }
+    #chart-wrap  { flex-shrink:0; }
+    /* tabela expande para preencher espaço restante */
+    .table-responsive { flex:1 !important; max-height:none !important; overflow-y:auto; min-height:0; }
+    #table-info { flex-shrink:0; padding-bottom:4px; }
+    .navbar { flex-shrink:0; }
+    @media(max-width:768px){ .hide-sm{display:none!important} }
+
+    /* ── PIN OVERLAY ── */
+    #pin-overlay {
+      position:fixed; inset:0; z-index:99999;
+      background:var(--brand);
+      display:flex; align-items:center; justify-content:center;
+    }
+    #pin-box {
+      background:#fff; border-radius:18px; padding:2rem 2rem 1.5rem;
+      width:300px; text-align:center; box-shadow:0 8px 32px rgba(0,0,0,.35);
+    }
+    #pin-title { font-size:1rem; font-weight:700; color:#1a3a5c; margin-bottom:.2rem; }
+    #pin-sub   { font-size:.75rem; color:#6c757d; margin-bottom:1.2rem; }
+    #pin-dots  { display:flex; justify-content:center; gap:.6rem; margin-bottom:1.4rem; }
+    .pin-dot   { width:14px; height:14px; border-radius:50%; border:2px solid #1a3a5c; background:transparent; transition:.15s; }
+    .pin-dot.filled { background:#1a3a5c; }
+    #pin-dots.shake { animation:pinShake .35s; }
+    @keyframes pinShake {
+      0%,100%{transform:translateX(0)} 20%{transform:translateX(-8px)} 60%{transform:translateX(8px)}
+    }
+    #pin-error { color:#dc3545; font-size:.75rem; min-height:1.1em; margin-top:-.6rem; margin-bottom:.6rem; }
+    .pin-grid  { display:grid; grid-template-columns:repeat(3,1fr); gap:.5rem; }
+    .pin-btn   {
+      border:none; border-radius:10px; padding:.65rem 0; font-size:1.2rem; font-weight:600;
+      background:#f4f6fa; color:#1a3a5c; cursor:pointer; transition:.12s;
+      -webkit-tap-highlight-color:transparent;
+    }
+    .pin-btn:hover  { background:#dde5f5; }
+    .pin-btn:active { background:#c5d3f0; transform:scale(.95); }
+    .pin-btn.wide   { grid-column:span 2; font-size:.9rem; background:#e8532b; color:#fff; }
+    .pin-btn.wide:hover { background:#c94420; }
+    .pin-btn.del    { background:#f8d7da; color:#dc3545; }
+    .pin-btn.del:hover { background:#f5c0c4; }
+  </style>
+</head>
+<body>
+
+<!-- ── PIN OVERLAY ── -->
+<div id="pin-overlay">
+  <div id="pin-box">
+    <div id="pin-title"><i class="bi bi-fuel-pump"></i> Combustível</div>
+    <div id="pin-sub">Anibal Fernandes</div>
+    <div id="pin-dots">
+      <span class="pin-dot" id="d0"></span>
+      <span class="pin-dot" id="d1"></span>
+      <span class="pin-dot" id="d2"></span>
+      <span class="pin-dot" id="d3"></span>
+    </div>
+    <div id="pin-error"></div>
+    <div class="pin-grid">
+      <button class="pin-btn" onclick="pinKey('1')">1</button>
+      <button class="pin-btn" onclick="pinKey('2')">2</button>
+      <button class="pin-btn" onclick="pinKey('3')">3</button>
+      <button class="pin-btn" onclick="pinKey('4')">4</button>
+      <button class="pin-btn" onclick="pinKey('5')">5</button>
+      <button class="pin-btn" onclick="pinKey('6')">6</button>
+      <button class="pin-btn" onclick="pinKey('7')">7</button>
+      <button class="pin-btn" onclick="pinKey('8')">8</button>
+      <button class="pin-btn" onclick="pinKey('9')">9</button>
+      <button class="pin-btn del" onclick="pinDel()"><i class="bi bi-backspace"></i></button>
+      <button class="pin-btn" onclick="pinKey('0')">0</button>
+      <button class="pin-btn" onclick="pinKey('')" style="background:#f4f6fa;color:#ccc" disabled></button>
+    </div>
+  </div>
+</div>
+
+<script>
+  const PIN_CORRECT = '0835'; // ← alterar aqui para mudar o PIN
+  let pinVal = '';
+  function pinKey(d) {
+    if (pinVal.length >= 4) return;
+    pinVal += d;
+    document.getElementById('d' + (pinVal.length-1)).classList.add('filled');
+    if (pinVal.length === 4) setTimeout(pinCheck, 120);
+  }
+  function pinDel() {
+    if (!pinVal.length) return;
+    document.getElementById('d' + (pinVal.length-1)).classList.remove('filled');
+    pinVal = pinVal.slice(0,-1);
+    document.getElementById('pin-error').textContent = '';
+  }
+  function pinCheck() {
+    if (pinVal === PIN_CORRECT) {
+      sessionStorage.setItem('pin_ok','1');
+      document.getElementById('pin-overlay').style.display = 'none';
+      _pinReady = true;
+      if (_fbReady) renderAll(); // Firebase já carregou → renderizar já
+      // senão fbLoad() chama renderAll() quando terminar
+    } else {
+      document.getElementById('pin-error').textContent = 'PIN incorreto';
+      const dots = document.getElementById('pin-dots');
+      dots.classList.add('shake');
+      setTimeout(() => {
+        dots.classList.remove('shake');
+        pinVal = '';
+        ['d0','d1','d2','d3'].forEach(id => document.getElementById(id).classList.remove('filled'));
+      }, 380);
+    }
+  }
+  // Teclado físico
+  document.addEventListener('keydown', e => {
+    if (document.getElementById('pin-overlay').style.display === 'none') return;
+    if (e.key >= '0' && e.key <= '9') pinKey(e.key);
+    else if (e.key === 'Backspace') pinDel();
+  });
+  // Sessão activa → skip PIN
+  if (sessionStorage.getItem('pin_ok') === '1') {
+    document.getElementById('pin-overlay').style.display = 'none';
+  }
+</script>
+
+<nav class="navbar navbar-dark px-3 py-2 d-flex justify-content-between">
+  <span class="fw-bold text-white fs-6"><i class="bi bi-fuel-pump me-2"></i>Combustível</span>
+  <div class="d-flex gap-2 align-items-center">
+    <div id="xl-status" class="text-white-50 hide-sm"></div>
+    <button class="btn btn-sm btn-success fw-semibold" onclick="saveAllNow()" title="Gravar todos os dados no ficheiro Excel">
+      <i class="bi bi-floppy me-1"></i><span class="hide-sm">Gravar tudo</span>
+    </button>
+    <button class="btn btn-sm btn-outline-light" onclick="window.print()" title="Imprimir"><i class="bi bi-printer"></i></button>
+    <button class="btn btn-sm btn-outline-light" id="dark-btn" onclick="toggleDark()" title="Modo escuro"><i class="bi bi-moon-stars"></i></button>
+    <button class="btn btn-sm btn-outline-light" onclick="openSettings()" title="Configurações"><i class="bi bi-gear"></i></button>
+  </div>
+</nav>
+
+<div class="container-fluid px-3 pt-2 pb-0">
+
+  <!-- CAR TABS + NOVO REGISTO -->
+  <div class="d-flex justify-content-between align-items-center mb-3 tabs-row">
+    <ul class="nav nav-tabs mb-0 flex-grow-1" id="carTabs">
+      <li class="nav-item"><a class="nav-link active" href="#" onclick="switchCar('Focus',this)"><i class="bi bi-car-front me-1"></i>Focus</a></li>
+      <li class="nav-item"><a class="nav-link" href="#" onclick="switchCar('Captur',this)"><i class="bi bi-car-front me-1"></i>Captur</a></li>
+      <li class="nav-item"><a class="nav-link" href="#" onclick="switchCar('Corsa',this)"><i class="bi bi-car-front me-1"></i>Corsa</a></li>
+    </ul>
+    <button class="btn btn-accent btn-sm ms-3 fw-semibold text-nowrap" id="new-rec-btn" onclick="openForm()">
+      <i class="bi bi-plus-lg me-1"></i>Novo Registo
+    </button>
+  </div>
+
+  <div class="row g-3 main-row">
+
+    <!-- LEFT: FORM (oculto por defeito) -->
+    <div class="col-lg-4 d-none" id="form-col">
+      <div class="form-section">
+        <div class="d-flex justify-content-between align-items-center mb-2">
+          <span class="section-lbl" id="form-title"><i class="bi bi-plus-circle me-1"></i>Novo Registo</span>
+          <button class="btn btn-sm btn-outline-secondary" onclick="closeForm()"><i class="bi bi-x-lg"></i></button>
+        </div>
+
+        <!-- TIPO -->
+        <div class="d-flex gap-2 mb-3">
+          <span class="type-pill active-comb" id="pill-comb" onclick="setRecType('comb')"><i class="bi bi-fuel-pump me-1"></i>Combustível</span>
+          <span class="type-pill" id="pill-desp" onclick="setRecType('desp')"><i class="bi bi-receipt me-1"></i>Outra Despesa</span>
+        </div>
+
+        <div class="row g-2">
+          <div class="col-6">
+            <label class="form-label mb-1">Data *</label>
+            <input id="f-data" type="date" class="form-control form-control-sm" />
+          </div>
+
+          <!-- Campo tipo de despesa (só aparece em Outra Despesa) -->
+          <div class="col-6 d-none" id="row-tipo">
+            <label class="form-label mb-1">Tipo de despesa *</label>
+            <input id="f-tipo" type="text" class="form-control form-control-sm" placeholder="ex: Seguro, IUC, Revisão..." />
+          </div>
+
+          <!-- Campos só de combustível -->
+          <div class="col-6" id="row-kms-inicio">
+            <label class="form-label mb-1">Kms Início *</label>
+            <input id="f-kms-inicio" type="number" class="form-control form-control-sm" placeholder="ex: 247635" oninput="calcKms()" />
+          </div>
+          <div class="col-6" id="row-kms-fim">
+            <label class="form-label mb-1">Kms Fim *</label>
+            <input id="f-kms-fim" type="number" class="form-control form-control-sm" placeholder="ex: 248050" oninput="calcKms()" />
+          </div>
+          <div class="col-6" id="row-kms-feitos">
+            <label class="form-label mb-1">Kms Feitos</label>
+            <input id="f-kms-feitos" type="number" class="form-control form-control-sm bg-light" readonly />
+          </div>
+          <div class="col-6" id="row-litros">
+            <label class="form-label mb-1">Litros *</label>
+            <input id="f-litros" type="number" step="0.01" class="form-control form-control-sm" placeholder="ex: 35.50" oninput="calcValor()" />
+          </div>
+          <div class="col-6" id="row-preco">
+            <label class="form-label mb-1">Preço/Lt (€) *</label>
+            <input id="f-preco" type="number" step="0.001" class="form-control form-control-sm" placeholder="ex: 1.659" oninput="calcValor()" />
+          </div>
+          <div class="col-6" id="row-valor-auto">
+            <label class="form-label mb-1">Valor (€)</label>
+            <input id="f-valor" type="number" step="0.01" class="form-control form-control-sm bg-light" readonly />
+          </div>
+          <div class="col-6" id="row-media">
+            <label class="form-label mb-1">Média (L/100km)</label>
+            <input id="f-media" type="number" class="form-control form-control-sm bg-light" readonly />
+          </div>
+
+          <!-- Valor manual (só aparece em Outra Despesa) -->
+          <div class="col-6 d-none" id="row-valor-manual">
+            <label class="form-label mb-1">Valor (€) *</label>
+            <input id="f-valor-manual" type="number" step="0.01" class="form-control form-control-sm" placeholder="0.00" />
+          </div>
+
+          <div class="col-12">
+            <label class="form-label mb-1">Observações</label>
+            <input id="f-obs" type="text" class="form-control form-control-sm" placeholder="Notas..." />
+          </div>
+        </div>
+
+        <!-- FOTOS -->
+        <hr class="my-2" />
+        <div class="section-lbl"><i class="bi bi-camera me-1"></i>Recibo / Foto</div>
+        <video id="video-stream" autoplay playsinline></video>
+        <canvas id="snap-canvas" style="display:none"></canvas>
+        <div class="d-flex gap-1 mb-2 flex-wrap">
+          <button class="btn btn-sm btn-brand" onclick="startCam()"><i class="bi bi-camera"></i></button>
+          <button class="btn btn-sm btn-success d-none" id="snap-btn" onclick="snapPhoto()"><i class="bi bi-camera-fill"></i> Foto</button>
+          <button class="btn btn-sm btn-outline-secondary d-none" id="stop-btn" onclick="stopCam()"><i class="bi bi-stop-circle"></i></button>
+          <label class="btn btn-sm btn-outline-secondary mb-0 cursor-pointer">
+            <i class="bi bi-paperclip"></i> Anexar
+            <input type="file" accept="image/*" multiple class="d-none" onchange="attachFiles(this)" />
+          </label>
+          <button class="btn btn-sm btn-outline-info" onclick="openPhotoBank()"><i class="bi bi-images"></i> Banco</button>
+        </div>
+        <div id="thumbs-area" class="d-flex flex-wrap mb-2"></div>
+
+        <button class="btn btn-accent w-100 fw-semibold mt-1" onclick="saveRecord()">
+          <i class="bi bi-floppy me-1"></i><span id="btn-lbl">Gravar</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- RIGHT: KPIs + TABLE -->
+    <div class="col-lg-8 right-col">
+
+      <!-- KPIs -->
+      <div class="row g-2 mb-3" id="kpi-row"></div>
+
+      <!-- Chart toggle -->
+      <div class="d-flex justify-content-between align-items-center mb-2 toolbar-row">
+        <div class="d-flex gap-2 align-items-center flex-wrap">
+          <input id="search" type="search" class="form-control form-control-sm" placeholder="Pesquisar..." oninput="renderTable()" style="width:160px" autocomplete="off" />
+          <select id="filter-year" class="form-select form-select-sm" style="width:100px" onchange="renderTable();renderChart()">
+            <option value="">Todos anos</option>
+          </select>
+          <button id="btn-filter-comb" class="btn btn-sm btn-outline-primary" onclick="setTypeFilter('comb')" title="Mostrar só combustível">
+            <i class="bi bi-fuel-pump me-1"></i>Combustível
+          </button>
+          <button id="btn-filter-desp" class="btn btn-sm btn-outline-warning" onclick="setTypeFilter('desp')" title="Mostrar só outras despesas">
+            <i class="bi bi-receipt me-1"></i>Despesas
+          </button>
+        </div>
+        <div class="d-flex gap-2">
+          <button class="btn btn-sm btn-outline-secondary" onclick="toggleChart()"><i class="bi bi-bar-chart-line me-1"></i>Gráfico</button>
+          <button class="btn btn-sm btn-outline-danger" onclick="deleteSelected()" title="Eliminar seleccionados"><i class="bi bi-trash"></i></button>
+        </div>
+      </div>
+
+      <!-- Chart -->
+      <div id="chart-wrap" class="chart-wrap mb-3 d-none">
+        <canvas id="myChart"></canvas>
+      </div>
+
+      <!-- Table -->
+      <div class="table-responsive rounded border bg-white">
+        <table class="table table-hover table-sm mb-0 align-middle">
+          <thead class="table-dark sticky-top">
+            <tr>
+              <th><input type="checkbox" id="chk-all" onchange="toggleAll(this)" /></th>
+              <th onclick="sortBy('data')" style="cursor:pointer">Data <i class="bi bi-arrow-down-up" style="font-size:.65rem"></i></th>
+              <th onclick="sortBy('kms_feitos')" style="cursor:pointer">Kms <i class="bi bi-arrow-down-up" style="font-size:.65rem"></i></th>
+              <th onclick="sortBy('litros')" style="cursor:pointer">Litros <i class="bi bi-arrow-down-up" style="font-size:.65rem"></i></th>
+              <th onclick="sortBy('preco_lt')" style="cursor:pointer" class="hide-sm">€/L <i class="bi bi-arrow-down-up" style="font-size:.65rem"></i></th>
+              <th onclick="sortBy('valor')" style="cursor:pointer" class="text-end">Valor <i class="bi bi-arrow-down-up" style="font-size:.65rem"></i></th>
+              <th onclick="sortBy('media')" style="cursor:pointer" class="hide-sm">L/100 <i class="bi bi-arrow-down-up" style="font-size:.65rem"></i></th>
+              <th class="hide-sm">Outras €</th>
+              <th>Obs</th>
+              <th class="text-center">Ações</th>
+            </tr>
+          </thead>
+          <tbody id="table-body">
+            <tr><td colspan="10" class="text-center text-muted py-4">A carregar...</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="text-muted mt-1" style="font-size:.72rem" id="table-info"></div>
+    </div>
+  </div>
+</div>
+
+<!-- LIGHTBOX -->
+<div id="lightbox" onclick="closeLb()">
+  <span class="xlb">&times;</span>
+  <img id="lb-img" src="" />
+</div>
+
+<!-- SAVE TOAST -->
+<div id="save-toast" class="toast align-items-center text-bg-success border-0 shadow" role="alert">
+  <div class="d-flex">
+    <div class="toast-body"><i class="bi bi-check-circle me-2"></i><span id="toast-msg">Guardado</span></div>
+    <button type="button" class="btn-close btn-close-white me-2 m-auto" onclick="document.getElementById('save-toast').style.display='none'"></button>
+  </div>
+</div>
+
+<!-- SETTINGS MODAL -->
+<div class="modal fade" id="cfgModal" tabindex="-1">
+  <div class="modal-dialog modal-md modal-dialog-scrollable">
+    <div class="modal-content">
+      <div class="modal-header" style="background:var(--brand);color:#fff">
+        <h6 class="modal-title mb-0"><i class="bi bi-gear me-2"></i>Configurações</h6>
+        <button class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+      </div>
+      <div class="modal-body">
+
+
+        <!-- ③ FICHEIRO EXCEL LIGADO -->
+        <div class="mb-3">
+          <label class="form-label fw-semibold"><i class="bi bi-link-45deg me-1 text-success"></i>Ficheiro Excel destino (gravação automática)</label>
+          <div class="p-2 rounded border d-flex align-items-center gap-2 mb-2" style="background:var(--input-ro)">
+            <i class="bi bi-file-earmark-excel text-success fs-5"></i>
+            <div class="flex-grow-1">
+              <div id="cfg-linked-name" class="fw-semibold" style="font-size:.85rem">Nenhum ficheiro ligado</div>
+              <div id="cfg-linked-path" class="text-muted" style="font-size:.72rem"></div>
+            </div>
+          </div>
+          <div class="d-flex gap-2">
+            <button class="btn btn-sm btn-success" onclick="pickExcelFile()"><i class="bi bi-folder2-open me-1"></i>Escolher ficheiro…</button>
+            <button class="btn btn-sm btn-outline-danger" onclick="unlinkExcel()"><i class="bi bi-x-circle me-1"></i>Desligar</button>
+          </div>
+          <div id="cfg-saveas-note" class="alert alert-warning py-1 px-2 mt-2 mb-0" style="font-size:.78rem;display:none">
+            <i class="bi bi-exclamation-triangle me-1"></i>Usa <strong>Chrome</strong> ou <strong>Edge</strong> para escolher a pasta.
+          </div>
+        </div>
+
+        <!-- ④ NOME DO FICHEIRO -->
+        <div class="mb-3">
+          <label class="form-label fw-semibold"><i class="bi bi-input-cursor-text me-1"></i>Nome base do ficheiro</label>
+          <div class="input-group input-group-sm">
+            <input id="cfg-filename" type="text" class="form-control" placeholder="Combustivel_Adalberto" />
+            <span class="input-group-text text-muted">_AAAA-MM-DD.xlsx</span>
+          </div>
+        </div>
+
+        <!-- ⑤ FOLHAS -->
+        <div class="mb-3">
+          <label class="form-label fw-semibold"><i class="bi bi-layers me-1"></i>Folhas a gravar</label>
+          <div class="d-flex gap-3">
+            <div class="form-check"><input class="form-check-input" type="checkbox" id="cfg-focus" checked /><label class="form-check-label" for="cfg-focus">Focus</label></div>
+            <div class="form-check"><input class="form-check-input" type="checkbox" id="cfg-captur" checked /><label class="form-check-label" for="cfg-captur">Captur</label></div>
+            <div class="form-check"><input class="form-check-input" type="checkbox" id="cfg-corsa" checked /><label class="form-check-label" for="cfg-corsa">Corsa</label></div>
+          </div>
+        </div>
+
+        <hr />
+
+        <!-- ⑥ APARÊNCIA -->
+        <div class="mb-2">
+          <div class="form-check form-switch">
+            <input class="form-check-input" type="checkbox" id="cfg-dark" onchange="toggleDarkFromCfg(this)" />
+            <label class="form-check-label" for="cfg-dark"><i class="bi bi-moon-stars me-1"></i>Modo escuro</label>
+          </div>
+        </div>
+
+        <!-- ⑦ RESET COMPLETO -->
+        <hr />
+        <div>
+          <label class="form-label fw-semibold text-danger"><i class="bi bi-exclamation-triangle me-1"></i>Reset</label>
+          <div class="d-flex gap-2 flex-wrap">
+            <button class="btn btn-sm btn-outline-danger" onclick="clearLocalCar()">Limpar novos do <span id="cfg-active-car"></span></button>
+            <button class="btn btn-sm btn-danger" onclick="fullReset()"><i class="bi bi-trash me-1"></i>Reset completo</button>
+          </div>
+          <div class="form-text">Reset completo apaga os dados importados, registos novos e fotos. Repõe os dados internos originais.</div>
+        </div>
+
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-accent btn-sm" onclick="saveSettings()"><i class="bi bi-floppy me-1"></i>Guardar</button>
+        <button class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Fechar</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- PHOTO BANK MODAL -->
+<div class="modal fade" id="pbModal" tabindex="-1">
+  <div class="modal-dialog modal-lg modal-dialog-scrollable">
+    <div class="modal-content">
+      <div class="modal-header" style="background:var(--brand);color:#fff">
+        <h6 class="modal-title mb-0"><i class="bi bi-images me-2"></i>Banco de Fotos — clica para seleccionar</h6>
+        <button class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+      </div>
+      <div class="modal-body" id="pb-body"></div>
+    </div>
+  </div>
+</div>
+
+<!-- DETAIL MODAL -->
+<div class="modal fade" id="detModal" tabindex="-1">
+  <div class="modal-dialog modal-lg">
+    <div class="modal-content">
+      <div class="modal-header" style="background:var(--brand);color:#fff">
+        <h6 class="modal-title mb-0"><i class="bi bi-fuel-pump me-2"></i>Detalhe do Registo</h6>
+        <button class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+      </div>
+      <div class="modal-body" id="det-body"></div>
+      <div class="modal-footer">
+        <button class="btn btn-accent btn-sm" id="det-edit-btn"><i class="bi bi-pencil me-1"></i>Editar</button>
+        <button class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Fechar</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script src="data.js"></script>
+<script src="images.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+
+<script>
+// ── FIREBASE ─────────────────────────────────────────────────────────────────
+firebase.initializeApp({
+  apiKey:            "AIzaSyBOH0O3Ig7bv2ow5D7srMSzj9P0JmpkHj4",
+  authDomain:        "combustivel-192e4.firebaseapp.com",
+  databaseURL:       "https://combustivel-192e4-default-rtdb.europe-west1.firebasedatabase.app",
+  projectId:         "combustivel-192e4",
+  storageBucket:     "combustivel-192e4.firebasestorage.app",
+  messagingSenderId: "54277570969",
+  appId:             "1:54277570969:web:9bb5ab8e8b765cdaf05308"
+});
+const _db = firebase.database();
+
+// Cache em memória (carregado do Firebase no boot)
+let _fbCache = { locals: { Focus:[], Captur:[], Corsa:[] }, deleted:[] };
+let _fbReady  = false;
+let _pinReady = false;
+
+async function fbLoad() {
+  try {
+    const snap = await Promise.race([
+      _db.ref('combustivel').once('value'),
+      new Promise((_,reject) => setTimeout(() => reject(new Error('timeout')), 8000))
+    ]);
+    const val = snap.val();
+    if (val) {
+      _fbCache.locals  = val.locals  || { Focus:[], Captur:[], Corsa:[] };
+      _fbCache.deleted = val.deleted || [];
+    }
+    console.log('Firebase OK — registos carregados');
+    _fbReady = true;
+    if (_pinReady) renderAll(); // PIN foi inserido enquanto Firebase carregava
+  } catch(e) {
+    console.warn('Firebase falhou, a usar localStorage:', e);
+    // Fallback para localStorage
+    ['Focus','Captur','Corsa'].forEach(car => {
+      const d = localStorage.getItem('combustivel_extra_v1_' + car);
+      if (d) _fbCache.locals[car] = JSON.parse(d);
+    });
+    const del = localStorage.getItem('combustivel_deleted_v1');
+    if (del) _fbCache.deleted = JSON.parse(del);
+    _fbReady = true;
+    if (_pinReady) renderAll();
+  }
+}
+
+function fbSave() {
+  _db.ref('combustivel').set(_fbCache)
+    .then(() => console.log('Firebase guardado'))
+    .catch(e => {
+      console.warn('Firebase save falhou:', e);
+      // Fallback localStorage
+      ['Focus','Captur','Corsa'].forEach(car => {
+        localStorage.setItem('combustivel_extra_v1_' + car, JSON.stringify(_fbCache.locals[car] || []));
+      });
+      localStorage.setItem('combustivel_deleted_v1', JSON.stringify(_fbCache.deleted));
+    });
+}
+
+// ── STATE ────────────────────────────────────────────────────────────────────
+const STORE_KEY = 'combustivel_extra_v1';
+let activeCar = 'Focus';
+let editId = null;
+let currentThumbs = [];
+let videoStream = null;
+let sortKey = 'data';
+let sortAsc = true;
+let detailId = null;
+let chartInstance = null;
+let chartVisible = false;
+let typeFilter = ''; // '' | 'comb' | 'desp'
+
+const IMPORT_KEY   = 'combustivel_import_v1';
+const DELETED_KEY  = 'combustivel_deleted_v1';
+
+// ── DELETED RECORDS ───────────────────────────────────────────────────────────
+function getDeletedIds() {
+  return _fbCache.deleted || [];
+}
+function markDeleted(id) {
+  if (!_fbCache.deleted.includes(id)) {
+    _fbCache.deleted.push(id);
+    fbSave();
+  }
+}
+function unmarkDeleted(ids) {
+  _fbCache.deleted = _fbCache.deleted.filter(x => !ids.includes(x));
+  fbSave();
+}
+
+// Normaliza datas em vários formatos para YYYY-MM-DD
+function normalizeDate(d) {
+  if (!d) return null;
+  d = String(d).trim();
+  // dd-mm-yyyy ou dd/mm/yyyy
+  const m = d.match(/^(\d{1,2})[-\/](\d{1,2})[-\/](\d{4})$/);
+  if (m) return `${m[3]}-${m[2].padStart(2,'0')}-${m[1].padStart(2,'0')}`;
+  // yyyy-mm-dd já correcto
+  if (/^\d{4}-\d{2}-\d{2}/.test(d)) return d.slice(0,10);
+  return null;
+}
+
+// Índice de imagens do Excel por carro+data (lazy-built)
+let _imgIndex = null;
+function getImgIndex() {
+  if (_imgIndex) return _imgIndex;
+  _imgIndex = {};
+  if (typeof EXCEL_IMAGES === 'undefined') return _imgIndex;
+  for (const car of ['Focus','Captur','Corsa']) {
+    _imgIndex[car] = {};
+    for (const img of (EXCEL_IMAGES[car] || [])) {
+      const d = normalizeDate(img.date);
+      if (!d) continue;
+      if (!_imgIndex[car][d]) _imgIndex[car][d] = [];
+      _imgIndex[car][d].push({ name: `recibo_${d}.jpg`, dataUrl: img.dataUrl });
+    }
+  }
+  return _imgIndex;
+}
+
+// Usa dados importados se existirem, senão usa EXCEL_DATA embutido
+function getBaseData(car) {
+  const imp = localStorage.getItem(IMPORT_KEY + '_' + car);
+  if (imp) return JSON.parse(imp);
+  return EXCEL_DATA[car] || [];
+}
+
+function getRecords(car) {
+  const idx     = getImgIndex();
+  const deleted = getDeletedIds();
+  const extra   = JSON.parse(localStorage.getItem(STORE_KEY + '_' + car) || '[]')
+    .filter(r => !deleted.includes(r.id));
+  // Map local overrides by ID (edits to base records)
+  const localById = {};
+  extra.forEach(r => { if (r.id) localById[r.id] = r; });
+  const baseData  = getBaseData(car);
+  const baseIds   = new Set(baseData.map(r => r.id));
+  const base      = baseData
+    .filter(r => !deleted.includes(r.id))
+    .map(r => {
+      // Use local override if this record was edited
+      if (localById[r.id]) return localById[r.id];
+      const normDate = normalizeDate(r.data);
+      const excelFotos = (idx[car] && normDate && idx[car][normDate]) ? idx[car][normDate] : [];
+      return { ...r, data: normDate, _source: 'excel', fotos: excelFotos };
+    });
+  // Only append truly new local records (not overrides of base records)
+  const newLocals = extra.filter(r => !baseIds.has(r.id));
+  return [...base, ...newLocals];
+}
+
+function getLocalRecords(car) {
+  return _fbCache.locals[car] || [];
+}
+
+function saveLocal(car, recs) {
+  _fbCache.locals[car] = recs;
+  fbSave();
+}
+
+function hasImportedData() {
+  return !!localStorage.getItem(IMPORT_KEY + '_Focus') ||
+         !!localStorage.getItem(IMPORT_KEY + '_Captur') ||
+         !!localStorage.getItem(IMPORT_KEY + '_Corsa');
+}
+
+// ── INIT ─────────────────────────────────────────────────────────────────────
+document.getElementById('f-data').valueAsDate = new Date();
+
+// ── FORM OPEN / CLOSE ────────────────────────────────────────────────────────
+let recType = 'comb'; // 'comb' | 'desp'
+
+function openForm(type) {
+  resetForm();
+  if (type) setRecType(type);
+  document.getElementById('form-col').classList.remove('d-none');
+  document.getElementById('form-col').scrollIntoView({ behavior:'smooth', block:'start' });
+}
+
+function closeForm() {
+  stopCam();
+  document.getElementById('form-col').classList.add('d-none');
+  editId = null;
+}
+
+function setRecType(type) {
+  recType = type;
+  // pills
+  document.getElementById('pill-comb').className = 'type-pill' + (type==='comb' ? ' active-comb' : '');
+  document.getElementById('pill-desp').className = 'type-pill' + (type==='desp' ? ' active-desp' : '');
+  // comb fields
+  const combIds = ['row-kms-inicio','row-kms-fim','row-kms-feitos','row-litros','row-preco','row-valor-auto','row-media'];
+  combIds.forEach(id => document.getElementById(id).classList.toggle('d-none', type !== 'comb'));
+  // desp fields
+  document.getElementById('row-tipo').classList.toggle('d-none', type !== 'desp');
+  document.getElementById('row-valor-manual').classList.toggle('d-none', type !== 'desp');
+}
+
+function switchCar(car, el) {
+  activeCar = car;
+  document.querySelectorAll('#carTabs .nav-link').forEach(l => l.classList.remove('active'));
+  el.classList.add('active');
+  sortKey = 'data'; sortAsc = true;
+  typeFilter = '';
+  closeForm();
+  renderAll();
+  // reset botões de filtro tipo
+  document.getElementById('btn-filter-comb')?.classList.replace('btn-primary','btn-outline-primary');
+  document.getElementById('btn-filter-desp')?.classList.replace('btn-warning','btn-outline-warning');
+}
+
+function renderAll() {
+  renderKPIs();
+  renderTable();
+  populateYearFilter();
+  if (chartVisible) renderChart();
+}
+
+// ── KPIs ─────────────────────────────────────────────────────────────────────
+function renderKPIs() {
+  const recs = getRecords(activeCar).filter(r => r.data);
+  const fyear = document.getElementById('filter-year')?.value || '';
+  const filtered = fyear ? recs.filter(r => r.data?.startsWith(fyear)) : recs;
+
+  const totalComb  = filtered.reduce((s,r) => s + (r.valor||0), 0);
+  const totalDesp  = filtered.reduce((s,r) => s + (r.outras_desp||0), 0);
+  const totalLt    = filtered.reduce((s,r) => s + (r.litros||0), 0);
+  const kmsRecs    = filtered.filter(r => r.kms_feitos > 0);
+  const totalKms   = kmsRecs.reduce((s,r) => s + (r.kms_feitos||0), 0);
+  const mediaRecs  = filtered.filter(r => r.media && r.media > 0 && r.media < 30);
+  const avgMedia   = mediaRecs.length ? mediaRecs.reduce((s,r)=>s+r.media,0)/mediaRecs.length : 0;
+  const precoRecs  = filtered.filter(r => r.preco_lt > 0);
+  const avgPreco   = precoRecs.length ? precoRecs.reduce((s,r)=>s+r.preco_lt,0)/precoRecs.length : 0;
+
+  const carColors = { Focus:'text-primary', Captur:'text-success', Corsa:'text-danger' };
+  const cc = carColors[activeCar];
+
+  document.getElementById('kpi-row').innerHTML = `
+    <div class="col-6 col-md-4 col-xl-2">
+      <div class="kpi-card"><div class="kpi-val ${cc}">${fmt(totalComb)}</div><div class="kpi-lbl">Total Combustível</div></div>
+    </div>
+    <div class="col-6 col-md-4 col-xl-2">
+      <div class="kpi-card"><div class="kpi-val text-warning">${fmt(totalDesp)}</div><div class="kpi-lbl">Outras Despesas</div></div>
+    </div>
+    <div class="col-6 col-md-4 col-xl-2">
+      <div class="kpi-card"><div class="kpi-val text-dark">${fmt(totalComb+totalDesp)}</div><div class="kpi-lbl">Total Geral</div></div>
+    </div>
+    <div class="col-6 col-md-4 col-xl-2">
+      <div class="kpi-card"><div class="kpi-val ${cc}">${fmtN(totalKms,0)} km</div><div class="kpi-lbl">Kms Percorridos</div></div>
+    </div>
+    <div class="col-6 col-md-4 col-xl-2">
+      <div class="kpi-card"><div class="kpi-val ${cc}">${fmtN(avgMedia,2)} L/100</div><div class="kpi-lbl">Média Consumo</div></div>
+    </div>
+    <div class="col-6 col-md-4 col-xl-2">
+      <div class="kpi-card"><div class="kpi-val ${cc}">${fmtN(avgPreco,3)} €/L</div><div class="kpi-lbl">Preço Médio/L</div></div>
+    </div>`;
+}
+
+// ── TABLE ─────────────────────────────────────────────────────────────────────
+function renderTable() {
+  renderKPIs();
+  const search = document.getElementById('search').value.toLowerCase();
+  const fyear  = document.getElementById('filter-year')?.value || '';
+  let recs = getRecords(activeCar);
+
+  let data = recs.filter(r => {
+    const txt = [r.data,r.obs,r.kms_inicio,r.kms_fim,r.outras_desp].join(' ').toLowerCase();
+    const isDesp = r.rec_type === 'desp' || (r.outras_desp > 0 && !r.litros);
+    const typeOk = !typeFilter || (typeFilter === 'desp' ? isDesp : !isDesp);
+    return txt.includes(search) && (!fyear || (r.data||'').startsWith(fyear)) && typeOk;
+  });
+
+  data.sort((a,b) => {
+    let va = a[sortKey]??'', vb = b[sortKey]??'';
+    return sortAsc ? (va>vb?1:-1) : (va<vb?1:-1);
+  });
+
+  const tbody = document.getElementById('table-body');
+  if (!data.length) {
+    tbody.innerHTML = '<tr><td colspan="10" class="text-center text-muted py-4"><i class="bi bi-inbox fs-2 d-block mb-1"></i>Sem registos</td></tr>';
+    return;
+  }
+
+  tbody.innerHTML = data.map(r => {
+    const isDesp  = r.rec_type === 'desp' || (r.outras_desp > 0 && !r.litros);
+    const rowCls  = isDesp ? 'row-desp' : '';
+    const isLocal = r._source === 'local';
+    const typeIcon = isDesp ? '<i class="bi bi-receipt text-warning me-1" title="Outra despesa"></i>' : '<i class="bi bi-fuel-pump text-primary me-1" title="Combustível"></i>';
+    return `<tr class="${rowCls}">
+      <td><input type="checkbox" class="chk-row" data-id="${r.id}" data-src="${r._source||'excel'}" /></td>
+      <td class="text-nowrap">${typeIcon}${fmtDate(r.data)}${isLocal?'<span class="text-success ms-1" title="Novo">●</span>':''}</td>
+      <td class="text-end">${r.kms_feitos>0?fmtN(r.kms_feitos,0):''}</td>
+      <td class="text-end">${r.litros>0?fmtN(r.litros,2):''}</td>
+      <td class="text-end hide-sm">${r.preco_lt>0?fmtN(r.preco_lt,3):''}</td>
+      <td class="text-end fw-semibold">${r.valor>0?fmt(r.valor):isDesp?'':''}</td>
+      <td class="text-end hide-sm">${r.media>0&&r.media<30?fmtN(r.media,2):''}</td>
+      <td class="text-end hide-sm fw-semibold ${isDesp?'text-warning':''}">${isDesp?fmt(r.outras_desp):''}</td>
+      <td style="max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:.8rem" title="${r.obs||''}">${r.obs||''}</td>
+      <td class="text-center text-nowrap">
+        ${(r.fotos||[]).filter(f=>f.dataUrl).length?`<i class="bi bi-images text-info me-1" title="${r.fotos.length} foto(s)"></i>`:''}
+        <button class="btn btn-link btn-sm p-0 me-1 text-primary" onclick="viewDetail('${r.id}')" title="Ver"><i class="bi bi-eye"></i></button>
+        <button class="btn btn-link btn-sm p-0 me-1 text-warning" onclick="editRecord('${r.id}')" title="Editar"><i class="bi bi-pencil"></i></button>
+        <button class="btn btn-link btn-sm p-0 text-danger" onclick="deleteRecord('${r.id}')" title="Eliminar"><i class="bi bi-trash"></i></button>
+      </td>
+    </tr>`;
+  }).join('');
+
+  document.getElementById('table-info').textContent = `${data.length} de ${recs.length} registos`;
+}
+
+// ── CHART ─────────────────────────────────────────────────────────────────────
+function toggleChart() {
+  chartVisible = !chartVisible;
+  document.getElementById('chart-wrap').classList.toggle('d-none', !chartVisible);
+  if (chartVisible) renderChart();
+}
+
+function renderChart() {
+  const fyear = document.getElementById('filter-year')?.value || '';
+  let recs = getRecords(activeCar).filter(r => r.data && r.valor);
+  if (fyear) recs = recs.filter(r => r.data.startsWith(fyear));
+  recs.sort((a,b) => a.data > b.data ? 1 : -1);
+
+  // Group by month
+  const byMonth = {};
+  recs.forEach(r => {
+    const m = r.data.slice(0,7);
+    if (!byMonth[m]) byMonth[m] = { comb:0, desp:0 };
+    byMonth[m].comb += r.valor||0;
+    byMonth[m].desp += r.outras_desp||0;
+  });
+  const labels = Object.keys(byMonth).sort();
+  const combData = labels.map(m => Math.round(byMonth[m].comb*100)/100);
+  const despData = labels.map(m => Math.round(byMonth[m].desp*100)/100);
+
+  if (chartInstance) chartInstance.destroy();
+  const ctx = document.getElementById('myChart').getContext('2d');
+  const carColor = { Focus:'#0d6efd', Captur:'#198754', Corsa:'#dc3545' }[activeCar];
+  chartInstance = new Chart(ctx, {
+    type: 'bar',
+    data: {
+      labels,
+      datasets: [
+        { label:'Combustível (€)', data:combData, backgroundColor:carColor+'cc', borderColor:carColor, borderWidth:1 },
+        { label:'Outras Desp. (€)', data:despData, backgroundColor:'#fd7e14cc', borderColor:'#fd7e14', borderWidth:1 }
+      ]
+    },
+    options: {
+      responsive:true, maintainAspectRatio:false,
+      plugins:{ legend:{ position:'top', labels:{ font:{ size:11 } } } },
+      scales:{ x:{ ticks:{ font:{ size:10 } } }, y:{ ticks:{ font:{ size:10 } } } }
+    }
+  });
+}
+
+// ── YEAR FILTER ───────────────────────────────────────────────────────────────
+function populateYearFilter() {
+  const recs = getRecords(activeCar);
+  const years = [...new Set(recs.map(r => (r.data||'').slice(0,4)).filter(y => /^\d{4}$/.test(y)))].sort().reverse();
+  const sel = document.getElementById('filter-year');
+  const cur = sel.value;
+  sel.innerHTML = '<option value="">Todos os anos</option>' + years.map(y=>`<option value="${y}"${y===cur?'selected':''}>${y}</option>`).join('');
+}
+
+// ── FORM CALCS ────────────────────────────────────────────────────────────────
+function calcKms() {
+  const ini = parseFloat(document.getElementById('f-kms-inicio').value);
+  const fim = parseFloat(document.getElementById('f-kms-fim').value);
+  if (!isNaN(ini) && !isNaN(fim) && fim > ini) {
+    const feitos = fim - ini;
+    document.getElementById('f-kms-feitos').value = feitos;
+    calcMedia(feitos);
+  }
+}
+
+function calcValor() {
+  const lt = parseFloat(document.getElementById('f-litros').value);
+  const pr = parseFloat(document.getElementById('f-preco').value);
+  if (!isNaN(lt) && !isNaN(pr)) {
+    document.getElementById('f-valor').value = (lt * pr).toFixed(3);
+  }
+  const feitos = parseFloat(document.getElementById('f-kms-feitos').value);
+  if (feitos > 0) calcMedia(feitos);
+}
+
+function calcMedia(feitos) {
+  const lt = parseFloat(document.getElementById('f-litros').value);
+  if (!isNaN(lt) && feitos > 0) {
+    document.getElementById('f-media').value = (lt/feitos*100).toFixed(3);
+  }
+}
+
+// ── SAVE / EDIT / DELETE ──────────────────────────────────────────────────────
+function saveRecord() {
+  const data = document.getElementById('f-data').value;
+  if (!data) { alert('Preencha a Data'); return; }
+
+  let rec;
+
+  if (recType === 'comb') {
+    const ini = parseFloat(document.getElementById('f-kms-inicio').value);
+    const fim = parseFloat(document.getElementById('f-kms-fim').value);
+    const lt  = parseFloat(document.getElementById('f-litros').value);
+    const pr  = parseFloat(document.getElementById('f-preco').value);
+    if (isNaN(ini) || isNaN(fim) || isNaN(lt) || isNaN(pr)) {
+      alert('Preencha: Kms Início, Kms Fim, Litros e Preço/L');
+      return;
+    }
+    const feitos = fim - ini;
+    const valor  = lt * pr;
+    rec = {
+      id: editId || crypto.randomUUID(), data, rec_type: 'comb',
+      kms_inicio: ini, kms_fim: fim, kms_feitos: feitos,
+      litros: lt, preco_lt: pr,
+      valor: Math.round(valor*1000)/1000,
+      media: feitos > 0 ? Math.round(lt/feitos*100*1000)/1000 : null,
+      outras_desp: null,
+      obs: document.getElementById('f-obs').value.trim() || null,
+      fotos: currentThumbs.map(t=>({name:t.name, dataUrl:t.dataUrl})),
+      _source: 'local'
+    };
+  } else {
+    const tipo  = document.getElementById('f-tipo').value.trim();
+    const valor = parseFloat(document.getElementById('f-valor-manual').value);
+    if (!tipo) { alert('Indica o tipo de despesa'); return; }
+    if (isNaN(valor)) { alert('Indica o valor'); return; }
+    rec = {
+      id: editId || crypto.randomUUID(), data, rec_type: 'desp',
+      kms_inicio: null, kms_fim: null, kms_feitos: null,
+      litros: null, preco_lt: null, valor: null, media: null,
+      outras_desp: Math.round(valor*100)/100,
+      obs: tipo + (document.getElementById('f-obs').value.trim() ? ' — ' + document.getElementById('f-obs').value.trim() : ''),
+      fotos: currentThumbs.map(t=>({name:t.name, dataUrl:t.dataUrl})),
+      _source: 'local'
+    };
+  }
+
+  let locals = getLocalRecords(activeCar);
+  if (editId) {
+    // If editing an excel record, store override in locals
+    const idx = locals.findIndex(r => r.id === editId);
+    if (idx >= 0) locals[idx] = rec;
+    else locals.push(rec);
+  } else {
+    locals.push(rec);
+  }
+  saveLocal(activeCar, locals);
+  closeForm();
+  renderAll();
+  showToast('✓ Gravado');
+}
+
+function editRecord(id) {
+  const r = getRecords(activeCar).find(x => x.id === id);
+  if (!r) return;
+  currentThumbs = (r.fotos||[]).filter(f=>f.dataUrl).map(f=>({...f}));
+  renderThumbs();
+
+  const type = r.rec_type || (r.outras_desp && !r.litros ? 'desp' : 'comb');
+  openForm(type);
+  editId = id; // definir DEPOIS de openForm (que chama resetForm e limpa editId)
+
+  document.getElementById('form-title').innerHTML = '<i class="bi bi-pencil me-1"></i>Editar Registo';
+  document.getElementById('btn-lbl').textContent = 'Atualizar';
+  document.getElementById('f-data').value = r.data||'';
+  document.getElementById('f-obs').value  = r.obs||'';
+
+  if (type === 'comb') {
+    document.getElementById('f-kms-inicio').value = r.kms_inicio||'';
+    document.getElementById('f-kms-fim').value    = r.kms_fim||'';
+    document.getElementById('f-kms-feitos').value = r.kms_feitos||'';
+    document.getElementById('f-litros').value     = r.litros||'';
+    document.getElementById('f-preco').value      = r.preco_lt||'';
+    document.getElementById('f-valor').value      = r.valor||'';
+    document.getElementById('f-media').value      = r.media||'';
+  } else {
+    document.getElementById('f-tipo').value         = r.obs||'';
+    document.getElementById('f-valor-manual').value = r.outras_desp||'';
+    document.getElementById('f-obs').value          = '';
+  }
+}
+
+function deleteRecord(id) {
+  if (!confirm('Eliminar este registo?')) return;
+  const isLocal = getLocalRecords(activeCar).some(r => r.id === id);
+  if (isLocal) {
+    saveLocal(activeCar, getLocalRecords(activeCar).filter(r => r.id !== id));
+  } else {
+    markDeleted(id);
+  }
+  renderAll();
+}
+
+function deleteSelected() {
+  const checked = [...document.querySelectorAll('.chk-row:checked')];
+  if (!checked.length) { showToast('Selecciona registos primeiro', 'warning'); return; }
+  if (!confirm(`Eliminar ${checked.length} registo(s)?`)) return;
+  const localIds  = checked.filter(c=>c.dataset.src==='local').map(c=>c.dataset.id);
+  const excelIds  = checked.filter(c=>c.dataset.src==='excel').map(c=>c.dataset.id);
+  if (localIds.length) saveLocal(activeCar, getLocalRecords(activeCar).filter(r=>!localIds.includes(r.id)));
+  excelIds.forEach(markDeleted);
+  renderAll();
+}
+
+function toggleAll(cb) {
+  document.querySelectorAll('.chk-row').forEach(c => c.checked = cb.checked);
+}
+
+function resetForm() {
+  editId = null;
+  currentThumbs = [];
+  renderThumbs();
+  document.getElementById('form-title').innerHTML = '<i class="bi bi-plus-circle me-1"></i>Novo Registo';
+  document.getElementById('btn-lbl').textContent = 'Gravar';
+  ['f-kms-inicio','f-kms-fim','f-kms-feitos','f-litros','f-preco','f-valor','f-media','f-tipo','f-valor-manual','f-obs'].forEach(id => {
+    const el = document.getElementById(id); if (el) el.value = '';
+  });
+  document.getElementById('f-data').valueAsDate = new Date();
+  setRecType('comb');
+  // Pré-preencher Kms Início com último Kms Fim
+  const recs = getRecords(activeCar).filter(r=>r.kms_fim>0).sort((a,b)=>a.data>b.data?1:-1);
+  if (recs.length) document.getElementById('f-kms-inicio').value = recs[recs.length-1].kms_fim;
+}
+
+// ── DETAIL MODAL ──────────────────────────────────────────────────────────────
+function viewDetail(id) {
+  const r = getRecords(activeCar).find(x=>x.id===id);
+  if (!r) return;
+  detailId = id;
+  const isLocal = r._source !== 'excel';
+  const fotosHtml = (r.fotos||[]).map(p=>
+    `<img src="${p.dataUrl}" class="rounded border me-1 mb-1" style="height:72px;cursor:pointer" onclick="openLb('${p.dataUrl}')" title="${p.name}" />`
+  ).join('') || '<span class="text-muted small">Sem fotos</span>';
+
+  document.getElementById('det-body').innerHTML = `
+    <div class="row g-2 small">
+      <div class="col-6"><strong>Data:</strong><div>${fmtDate(r.data)}</div></div>
+      <div class="col-6"><strong>Origem:</strong><div>${isLocal?'<span class="text-success">Registo novo</span>':'<span class="text-primary">Excel original</span>'}</div></div>
+      <div class="col-4"><strong>Kms Início:</strong><div>${fmtN(r.kms_inicio,0)||'—'}</div></div>
+      <div class="col-4"><strong>Kms Fim:</strong><div>${fmtN(r.kms_fim,0)||'—'}</div></div>
+      <div class="col-4"><strong>Kms Feitos:</strong><div class="fw-bold">${fmtN(r.kms_feitos,0)||'—'}</div></div>
+      <div class="col-4"><strong>Litros:</strong><div>${fmtN(r.litros,2)||'—'} L</div></div>
+      <div class="col-4"><strong>Preço/L:</strong><div>${fmtN(r.preco_lt,3)||'—'} €</div></div>
+      <div class="col-4"><strong>Valor:</strong><div class="fw-bold text-primary">${fmt(r.valor)||'—'}</div></div>
+      <div class="col-6"><strong>Média:</strong><div>${r.media&&r.media<30?fmtN(r.media,2)+' L/100km':'—'}</div></div>
+      <div class="col-6"><strong>Outras Desp.:</strong><div class="${r.outras_desp?'fw-bold text-warning':''}">${r.outras_desp?fmt(r.outras_desp):'—'}</div></div>
+      ${r.obs?`<div class="col-12"><strong>Obs:</strong><div>${r.obs}</div></div>`:''}
+      <div class="col-12"><strong>Documentos:</strong><div class="mt-1 d-flex flex-wrap">${fotosHtml}</div></div>
+    </div>`;
+
+  document.getElementById('det-edit-btn').onclick = () => {
+    bootstrap.Modal.getInstance(document.getElementById('detModal')).hide();
+    editRecord(detailId);
+  };
+  new bootstrap.Modal(document.getElementById('detModal')).show();
+}
+
+// ── CAMERA ───────────────────────────────────────────────────────────────────
+async function startCam() {
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment'}});
+    videoStream = stream;
+    const v = document.getElementById('video-stream');
+    v.srcObject = stream; v.style.display = 'block';
+    document.getElementById('snap-btn').classList.remove('d-none');
+    document.getElementById('stop-btn').classList.remove('d-none');
+  } catch(e) { alert('Câmara não disponível: ' + e.message); }
+}
+
+function stopCam() {
+  if (videoStream) { videoStream.getTracks().forEach(t=>t.stop()); videoStream=null; }
+  const v = document.getElementById('video-stream');
+  v.style.display='none'; v.srcObject=null;
+  document.getElementById('snap-btn').classList.add('d-none');
+  document.getElementById('stop-btn').classList.add('d-none');
+}
+
+function snapPhoto() {
+  const v = document.getElementById('video-stream');
+  const c = document.getElementById('snap-canvas');
+  c.width=v.videoWidth; c.height=v.videoHeight;
+  c.getContext('2d').drawImage(v,0,0);
+  addThumb({name:'foto_'+Date.now()+'.jpg', dataUrl:c.toDataURL('image/jpeg',0.85)});
+}
+
+function attachFiles(input) {
+  Array.from(input.files).forEach(f=>{
+    const rd=new FileReader();
+    rd.onload=e=>addThumb({name:f.name, dataUrl:e.target.result});
+    rd.readAsDataURL(f);
+  });
+  input.value='';
+}
+
+function addThumb(t) { currentThumbs.push(t); renderThumbs(); }
+function removeThumb(i) { currentThumbs.splice(i,1); renderThumbs(); }
+
+function renderThumbs() {
+  const area = document.getElementById('thumbs-area');
+  area.innerHTML = currentThumbs.map((t,i)=>`
+    <div class="thumb-wrap">
+      <img src="${t.dataUrl}" title="${t.name}" onclick="openLb('${t.dataUrl}')" />
+      <button class="rm" onclick="removeThumb(${i})">&times;</button>
+    </div>`).join('');
+}
+
+// ── LIGHTBOX ─────────────────────────────────────────────────────────────────
+function openLb(src) { document.getElementById('lb-img').src=src; document.getElementById('lightbox').style.display='flex'; }
+function closeLb() { document.getElementById('lightbox').style.display='none'; }
+
+// ── SORT ─────────────────────────────────────────────────────────────────────
+function sortBy(key) {
+  if (sortKey===key) sortAsc=!sortAsc; else { sortKey=key; sortAsc=true; }
+  renderTable();
+}
+
+// ── TYPE FILTER ───────────────────────────────────────────────────────────────
+function setTypeFilter(type) {
+  typeFilter = (typeFilter === type) ? '' : type; // toggle: clicar 2x remove filtro
+  const btnC = document.getElementById('btn-filter-comb');
+  const btnD = document.getElementById('btn-filter-desp');
+  btnC.classList.toggle('active', typeFilter === 'comb');
+  btnC.classList.toggle('btn-primary',    typeFilter === 'comb');
+  btnC.classList.toggle('btn-outline-primary', typeFilter !== 'comb');
+  btnD.classList.toggle('active', typeFilter === 'desp');
+  btnD.classList.toggle('btn-warning',    typeFilter === 'desp');
+  btnD.classList.toggle('btn-outline-warning', typeFilter !== 'desp');
+  renderTable();
+}
+
+
+// ── HELPERS ──────────────────────────────────────────────────────────────────
+function fmt(v) {
+  if (v==null) return '';
+  return new Intl.NumberFormat('pt-PT',{style:'currency',currency:'EUR'}).format(v);
+}
+function fmtN(v, dec) {
+  if (v==null) return '';
+  return new Intl.NumberFormat('pt-PT',{minimumFractionDigits:dec,maximumFractionDigits:dec}).format(v);
+}
+function fmtDate(d) {
+  if (!d) return '';
+  const [y,m,dd] = d.split('-');
+  return `${dd}/${m}/${y}`;
+}
+
+// ── INDEXEDDB ─────────────────────────────────────────────────────────────────
+function idbOpen() {
+  return new Promise((res, rej) => {
+    const r = indexedDB.open('combustivel_db', 2);
+    r.onupgradeneeded = e => {
+      const db = e.target.result;
+      if (!db.objectStoreNames.contains('kv'))     db.createObjectStore('kv');
+      if (!db.objectStoreNames.contains('photos')) db.createObjectStore('photos', { keyPath:'id' });
+    };
+    r.onsuccess = e => res(e.target.result);
+    r.onerror   = () => rej();
+  });
+}
+async function idbGet(key) {
+  try {
+    const db = await idbOpen();
+    return new Promise(res => {
+      const r = db.transaction('kv','readonly').objectStore('kv').get(key);
+      r.onsuccess = () => res(r.result ?? null);
+      r.onerror   = () => res(null);
+    });
+  } catch { return null; }
+}
+async function idbSet(key, val) {
+  try {
+    const db = await idbOpen();
+    return new Promise(res => {
+      const tx = db.transaction('kv','readwrite');
+      tx.objectStore('kv').put(val, key);
+      tx.oncomplete = () => res();
+      tx.onerror    = () => res();
+    });
+  } catch {}
+}
+async function idbDel(key) {
+  try {
+    const db = await idbOpen();
+    return new Promise(res => {
+      const tx = db.transaction('kv','readwrite');
+      tx.objectStore('kv').delete(key);
+      tx.oncomplete = () => res();
+    });
+  } catch {}
+}
+async function photosGetAll() {
+  try {
+    const db = await idbOpen();
+    return new Promise(res => {
+      const r = db.transaction('photos','readonly').objectStore('photos').getAll();
+      r.onsuccess = () => res(r.result || []);
+      r.onerror   = () => res([]);
+    });
+  } catch { return []; }
+}
+async function photosAdd(photo) {
+  try {
+    const db = await idbOpen();
+    return new Promise(res => {
+      const tx = db.transaction('photos','readwrite');
+      tx.objectStore('photos').put(photo);
+      tx.oncomplete = () => res();
+    });
+  } catch {}
+}
+async function photosClear() {
+  try {
+    const db = await idbOpen();
+    return new Promise(res => {
+      const tx = db.transaction('photos','readwrite');
+      tx.objectStore('photos').clear();
+      tx.oncomplete = () => res();
+    });
+  } catch {}
+}
+async function photosCount() {
+  try {
+    const db = await idbOpen();
+    return new Promise(res => {
+      const r = db.transaction('photos','readonly').objectStore('photos').count();
+      r.onsuccess = () => res(r.result);
+      r.onerror   = () => res(0);
+    });
+  } catch { return 0; }
+}
+
+// ── EXCEL FILE HANDLE ─────────────────────────────────────────────────────────
+let xlHandle = null; // FileSystemFileHandle em memória
+
+async function loadXlHandle() {
+  if (xlHandle) return xlHandle;
+  const h = await idbGet('xl_handle');
+  if (!h) return null;
+  try {
+    const perm = await h.queryPermission({ mode: 'readwrite' });
+    if (perm === 'granted') { xlHandle = h; return xlHandle; }
+    // Pedir permissão (só funciona com gesto do utilizador)
+    const req = await h.requestPermission({ mode: 'readwrite' });
+    if (req === 'granted') { xlHandle = h; return xlHandle; }
+  } catch {}
+  return null;
+}
+
+async function pickExcelFile() {
+  if (!window.showSaveFilePicker) {
+    alert('O teu browser não suporta escolha de ficheiro.\nUsa Chrome ou Edge.');
+    return;
+  }
+  const cfg = loadSettings();
+  const suggestedName = (cfg.filename || 'Combustivel_Adalberto') +
+    '_' + new Date().toISOString().slice(0,10) + '.xlsx';
+  try {
+    const h = await window.showSaveFilePicker({
+      suggestedName,
+      types: [{ description: 'Excel (.xlsx)',
+        accept: { 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': ['.xlsx'] } }],
+      startIn: 'documents'
+    });
+    xlHandle = h;
+    await idbSet('xl_handle', h);
+    updateXlStatusUI();
+    // Gravar imediatamente com todos os dados actuais
+    await writeExcelToHandle();
+    showToast(`Ligado: ${h.name}`, 'success');
+  } catch(e) { if (e.name !== 'AbortError') console.error(e); }
+}
+
+async function unlinkExcel() {
+  xlHandle = null;
+  await idbDel('xl_handle');
+  updateXlStatusUI();
+  showToast('Ficheiro desligado', 'warning');
+}
+
+function updateXlStatusUI() {
+  const name = xlHandle?.name || null;
+  // navbar
+  const nav = document.getElementById('xl-status');
+  if (nav) nav.innerHTML = name
+    ? `<i class="bi bi-link-45deg text-success me-1"></i>${name}`
+    : '';
+  // settings modal (se estiver aberto)
+  const nm = document.getElementById('cfg-linked-name');
+  const pt = document.getElementById('cfg-linked-path');
+  if (nm) nm.textContent = name || 'Nenhum ficheiro ligado';
+  if (pt) pt.textContent = name ? 'Ficheiro Excel ligado — gravação automática activa' : '';
+}
+
+// ── WRITE EXCEL TO HANDLE ─────────────────────────────────────────────────────
+async function writeExcelToHandle() {
+  if (!xlHandle) return false;
+  try {
+    const perm = await xlHandle.queryPermission({ mode: 'readwrite' });
+    if (perm !== 'granted') {
+      const req = await xlHandle.requestPermission({ mode: 'readwrite' });
+      if (req !== 'granted') { xlHandle = null; updateXlStatusUI(); return false; }
+    }
+    const wb = buildWorkbook();
+    const arr = XLSX.write(wb, { bookType: 'xlsx', type: 'array' });
+    const w = await xlHandle.createWritable();
+    await w.write(new Blob([arr], { type: 'application/octet-stream' }));
+    await w.close();
+    return true;
+  } catch(e) {
+    console.error('Erro a gravar Excel:', e);
+    return false;
+  }
+}
+
+// ── TOAST ─────────────────────────────────────────────────────────────────────
+let toastTimer = null;
+function showToast(msg, type = 'success') {
+  const el = document.getElementById('save-toast');
+  el.className = `toast align-items-center text-bg-${type} border-0 shadow`;
+  document.getElementById('toast-msg').textContent = msg;
+  el.style.display = 'flex';
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.style.display = 'none', 3000);
+}
+
+// ── DARK MODE ─────────────────────────────────────────────────────────────────
+function toggleDark() {
+  const isDark = document.documentElement.getAttribute('data-dark') === '1';
+  setDark(!isDark);
+}
+
+function setDark(on) {
+  document.documentElement.setAttribute('data-dark', on ? '1' : '0');
+  const icon = document.querySelector('#dark-btn i');
+  icon.className = on ? 'bi bi-sun' : 'bi bi-moon-stars';
+  localStorage.setItem('dark_mode', on ? '1' : '0');
+  const cfgChk = document.getElementById('cfg-dark');
+  if (cfgChk) cfgChk.checked = on;
+  if (chartVisible) renderChart();
+}
+
+function toggleDarkFromCfg(cb) { setDark(cb.checked); }
+
+// ── SETTINGS ──────────────────────────────────────────────────────────────────
+const CFG_KEY = 'combustivel_cfg_v1';
+
+function loadSettings() {
+  return JSON.parse(localStorage.getItem(CFG_KEY) || '{}');
+}
+
+async function openSettings() {
+  const cfg = loadSettings();
+  document.getElementById('cfg-filename').value = cfg.filename || 'Combustivel_Adalberto';
+  document.getElementById('cfg-focus').checked  = cfg.sheets?.Focus  ?? true;
+  document.getElementById('cfg-captur').checked = cfg.sheets?.Captur ?? true;
+  document.getElementById('cfg-corsa').checked  = cfg.sheets?.Corsa  ?? true;
+  document.getElementById('cfg-dark').checked   = document.documentElement.getAttribute('data-dark') === '1';
+  document.getElementById('cfg-active-car').textContent = activeCar;
+  document.getElementById('cfg-saveas-note').style.display = window.showSaveFilePicker ? 'none' : 'block';
+  updateXlStatusUI();
+  // Import status
+  const imp = document.getElementById('cfg-import-status');
+  if (imp) {
+    if (hasImportedData()) {
+      const tots = ['Focus','Captur','Corsa'].map(c => {
+        const d = localStorage.getItem(IMPORT_KEY+'_'+c);
+        return d ? `${c}: ${JSON.parse(d).length}` : null;
+      }).filter(Boolean).join(' · ');
+      imp.innerHTML = `<span class="text-success"><i class="bi bi-check-circle me-1"></i>Dados importados — ${tots}</span>`;
+    } else {
+      imp.innerHTML = '<span class="text-muted">A usar dados internos (data.js)</span>';
+    }
+  }
+  // Photo count
+  const cnt = await photosCount();
+  const pc = document.getElementById('cfg-photos-count');
+  if (pc) pc.textContent = `${cnt} foto(s) no banco de imagens`;
+
+  new bootstrap.Modal(document.getElementById('cfgModal')).show();
+}
+
+function saveSettings() {
+  const cfg = {
+    filename: document.getElementById('cfg-filename').value.trim() || 'Combustivel_Adalberto',
+    sheets: {
+      Focus:  document.getElementById('cfg-focus').checked,
+      Captur: document.getElementById('cfg-captur').checked,
+      Corsa:  document.getElementById('cfg-corsa').checked,
+    },
+  };
+  localStorage.setItem(CFG_KEY, JSON.stringify(cfg));
+  bootstrap.Modal.getInstance(document.getElementById('cfgModal')).hide();
+  showToast('Configurações guardadas');
+}
+
+function clearLocalCar() {
+  if (!confirm(`Limpar registos novos do ${activeCar}?`)) return;
+  saveLocal(activeCar, []);
+  renderAll();
+  showToast(`Registos novos do ${activeCar} removidos`, 'warning');
+}
+
+// ── IMPORT EXCEL ──────────────────────────────────────────────────────────────
+function importExcelFile(input) {
+  const file = input.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = e => {
+    try {
+      const wb = XLSX.read(e.target.result, { type:'array', cellDates:true });
+      let imported = 0;
+      ['Focus','Captur','Corsa'].forEach(car => {
+        // Try exact name, then case-insensitive
+        const sName = wb.SheetNames.find(n => n.toLowerCase() === car.toLowerCase()) || null;
+        if (!sName) return;
+        const rows = XLSX.utils.sheet_to_json(wb.Sheets[sName], { defval:null, raw:false });
+        const records = rows.map(r => {
+          const keys = Object.keys(r);
+          const find = kw => keys.find(k => k.toLowerCase().includes(kw.toLowerCase()));
+          const num  = k => { const v = parseFloat(r[k]); return isNaN(v) ? null : Math.round(v*1000)/1000; };
+          const dateVal = r[find('Data')||'Data'];
+          let data = null;
+          if (dateVal) {
+            const d = new Date(dateVal);
+            if (!isNaN(d)) data = d.toISOString().slice(0,10);
+            else if (/\d{4}-\d{2}-\d{2}/.test(dateVal)) data = dateVal.slice(0,10);
+          }
+          const kPreco = find('Pre') || find('prec');
+          const kMedia = find('dia') || find('edia') || find('L100');
+          return {
+            id: crypto.randomUUID(),
+            data,
+            kms_inicio:  num(find('Inicio') || find('inicio')),
+            kms_fim:     num(find('Fim')    || find('fim')),
+            kms_feitos:  num(find('Feitos') || find('feitos')),
+            litros:      num(find('Litros') || find('litros')),
+            preco_lt:    kPreco ? num(kPreco) : null,
+            valor:       num(find('Valor')  || find('valor')),
+            media:       kMedia ? num(kMedia) : null,
+            outras_desp: num(find('Outras') || find('outras') || find('Desp')),
+            obs:         r[find('Obs') || find('obs')] || null,
+            fotos: [],
+          };
+        }).filter(r => r.data || r.kms_inicio);
+        localStorage.setItem(IMPORT_KEY+'_'+car, JSON.stringify(records));
+        imported += records.length;
+      });
+      input.value = '';
+      renderAll();
+      openSettings();
+      showToast(`✓ ${imported} registos importados`);
+    } catch(err) {
+      alert('Erro ao importar: ' + err.message);
+    }
+  };
+  reader.readAsArrayBuffer(file);
+}
+
+function resetToBuiltin() {
+  if (!confirm('Repor dados originais? Os dados importados serão removidos.\nOs registos novos que adicionaste são mantidos.')) return;
+  ['Focus','Captur','Corsa'].forEach(c => localStorage.removeItem(IMPORT_KEY+'_'+c));
+  renderAll();
+  openSettings();
+  showToast('Dados originais repostos', 'warning');
+}
+
+async function fullReset() {
+  if (!confirm('RESET COMPLETO: apaga dados importados, registos novos e banco de fotos.\nTudo volta ao estado inicial. Continuar?')) return;
+  ['Focus','Captur','Corsa'].forEach(c => {
+    localStorage.removeItem(IMPORT_KEY+'_'+c);
+    localStorage.removeItem(STORE_KEY+'_'+c);
+  });
+  await photosClear();
+  renderAll();
+  openSettings();
+  showToast('Reset completo efectuado', 'danger');
+}
+
+// ── IMPORT PHOTOS ─────────────────────────────────────────────────────────────
+async function importPhotos(input) {
+  const files = Array.from(input.files);
+  if (!files.length) return;
+  let added = 0;
+  for (const f of files) {
+    const dataUrl = await new Promise(res => {
+      const rd = new FileReader();
+      rd.onload = e => res(e.target.result);
+      rd.readAsDataURL(f);
+    });
+    await photosAdd({ id: crypto.randomUUID(), name: f.name, dataUrl, size: f.size, added: new Date().toISOString() });
+    added++;
+  }
+  input.value = '';
+  const cnt = await photosCount();
+  const pc = document.getElementById('cfg-photos-count');
+  if (pc) pc.textContent = `${cnt} foto(s) no banco de imagens`;
+  showToast(`✓ ${added} foto(s) adicionadas ao banco`);
+}
+
+async function clearPhotoBank() {
+  if (!confirm('Limpar todas as fotos do banco?')) return;
+  await photosClear();
+  const pc = document.getElementById('cfg-photos-count');
+  if (pc) pc.textContent = '0 fotos no banco de imagens';
+  showToast('Banco de fotos limpo', 'warning');
+}
+
+// ── PHOTO BANK PICKER ─────────────────────────────────────────────────────────
+async function openPhotoBank() {
+  const photos = await photosGetAll();
+  if (!photos.length) { showToast('Banco de fotos vazio — importa fotos nas Configurações', 'warning'); return; }
+  // Build simple picker inside a modal
+  let html = '<div class="d-flex flex-wrap gap-2">';
+  photos.forEach(p => {
+    html += `<div class="thumb-wrap" style="cursor:pointer" onclick="pickFromBank('${p.id}',this)" title="${p.name}">
+      <img src="${p.dataUrl}" style="width:80px;height:80px;object-fit:cover;border-radius:6px;border:2px solid var(--border)" />
+      <div style="font-size:.62rem;text-align:center;max-width:80px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${p.name}</div>
+    </div>`;
+  });
+  html += '</div>';
+  document.getElementById('pb-body').innerHTML = html;
+  document.getElementById('pb-all-photos', JSON.stringify(photos));
+  window._pbPhotos = photos;
+  new bootstrap.Modal(document.getElementById('pbModal')).show();
+}
+
+function pickFromBank(id, el) {
+  const p = (window._pbPhotos||[]).find(x=>x.id===id);
+  if (!p) return;
+  addThumb({ name: p.name, dataUrl: p.dataUrl });
+  // Visual feedback
+  el.querySelector('img').style.border = '2px solid #198754';
+  setTimeout(() => {
+    bootstrap.Modal.getInstance(document.getElementById('pbModal'))?.hide();
+  }, 300);
+}
+
+// ── EXPORT EXCEL (with settings + File System Access API) ────────────────────
+function buildWorkbook() {
+  const cfg = loadSettings();
+  const sheets = cfg.sheets || { Focus:true, Captur:true, Corsa:true };
+  const onlyNew = cfg.onlyNew || false;
+  const wb = XLSX.utils.book_new();
+
+  ['Focus','Captur','Corsa'].forEach(car => {
+    if (!sheets[car]) return;
+    let recs = onlyNew ? getLocalRecords(car) : getRecords(car);
+    recs = recs.sort((a,b) => a.data > b.data ? 1 : -1);
+    if (!recs.length) return;
+    const rows = recs.map(r => ({
+      'Data': r.data, 'Kms_Inicio': r.kms_inicio, 'Kms_Fim': r.kms_fim,
+      'Kms_Feitos': r.kms_feitos, 'Litros': r.litros, 'Preco_Lt': r.preco_lt,
+      'Valor': r.valor, 'Media_L100': r.media, 'OutrasDesp': r.outras_desp, 'Obs': r.obs
+    }));
+    const ws = XLSX.utils.json_to_sheet(rows);
+    ws['!cols'] = [12,12,12,12,10,10,12,12,12,40].map(w=>({wch:w}));
+    XLSX.utils.book_append_sheet(wb, ws, car);
+  });
+  return wb;
+}
+
+// Gravar todos os dados agora (manual)
+async function saveAllNow() {
+  if (xlHandle) {
+    // Ficheiro já ligado → gravar directamente
+    const ok = await writeExcelToHandle();
+    if (ok) showToast(`✓ Todos os dados gravados em ${xlHandle.name}`);
+    else    showToast('Erro ao gravar. Verifica o ficheiro.', 'danger');
+  } else {
+    // Sem ficheiro ligado → abrir "Guardar como" e ligar
+    await pickExcelFile();
+  }
+}
+
+async function exportExcel() {
+  const cfg = loadSettings();
+  if (!cfg.sheets?.Focus && !cfg.sheets?.Captur && !cfg.sheets?.Corsa &&
+      cfg.sheets !== undefined) { alert('Nenhuma folha selecionada nas configurações.'); return; }
+
+  const wb = buildWorkbook();
+  if (!wb.SheetNames.length) { alert('Nenhuma folha selecionada nas configurações.'); return; }
+
+  const defaultName = (cfg.filename || 'Combustivel_Adalberto') + '_' + new Date().toISOString().slice(0,10) + '.xlsx';
+
+  // File System Access API (Chrome/Edge — abre diálogo nativo "Guardar como")
+  if (window.showSaveFilePicker) {
+    try {
+      const fh = await window.showSaveFilePicker({
+        suggestedName: defaultName,
+        types: [{ description: 'Excel', accept: { 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': ['.xlsx'] } }],
+        startIn: 'documents'
+      });
+      const wbArray = XLSX.write(wb, { bookType:'xlsx', type:'array' });
+      const writable = await fh.createWritable();
+      await writable.write(new Blob([wbArray], { type:'application/octet-stream' }));
+      await writable.close();
+      // Save last used path name for display
+      cfg.lastSavedFile = fh.name;
+      localStorage.setItem(CFG_KEY, JSON.stringify(cfg));
+      return;
+    } catch(e) {
+      if (e.name === 'AbortError') return; // utilizador cancelou
+      // fallback para download normal
+    }
+  }
+  // Fallback: download normal para pasta Downloads
+  XLSX.writeFile(wb, defaultName);
+}
+
+// ── BOOT ─────────────────────────────────────────────────────────────────────
+if (localStorage.getItem('dark_mode') === '1') setDark(true);
+
+// Restaurar file handle da sessão anterior
+loadXlHandle().then(h => {
+  if (h) updateXlStatusUI();
+});
+
+// Carregar dados do Firebase antes de renderizar
+(async () => {
+  // Mostrar indicador de carregamento no PIN
+  const pinSub = document.getElementById('pin-sub');
+  if (pinSub) { pinSub.textContent = 'A carregar dados...'; }
+  await fbLoad();
+  if (pinSub) { pinSub.textContent = 'Anibal Fernandes'; }
+  // Se PIN já foi validado nesta sessão, renderizar imediatamente
+  if (sessionStorage.getItem('pin_ok') === '1') {
+    _pinReady = true;
+    renderAll();
+  }
+})();
+</script>
+</body>
+</html>

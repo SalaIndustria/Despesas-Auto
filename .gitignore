@@ -1,0 +1,13 @@
+# Scripts Python (uso interno)
+*.py
+__pycache__/
+
+# Ficheiros temporários
+ocr_temp/
+*.xlsx
+*.json
+data_preview.txt
+
+# OS
+.DS_Store
+Thumbs.db
