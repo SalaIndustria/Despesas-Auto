@@ -147,6 +147,11 @@
     .pin-btn.del    { background:#f8d7da; color:#dc3545; }
     .pin-btn.del:hover { background:#f5c0c4; }
 
+    /* ── SCAN OVERLAY ── */
+    .scan-card { background:var(--surface); border-radius:14px; padding:1.4rem; margin-top:1.5rem; box-shadow:0 8px 32px rgba(0,0,0,.4); }
+    #scan-fields .form-control { background:var(--input-bg); color:var(--text); border-color:var(--border); }
+    #scan-fields .form-control.filled { border-color:#0dcaf0; background:rgba(13,202,240,.07); }
+
     /* ── MOBILE VIEW ── */
     [data-mobile="1"] html,
     [data-mobile="1"] body { height:auto !important; overflow:auto !important; }
@@ -294,7 +299,12 @@
       <div class="form-section">
         <div class="d-flex justify-content-between align-items-center mb-2">
           <span class="section-lbl" id="form-title"><i class="bi bi-plus-circle me-1"></i>Novo Registo</span>
-          <button class="btn btn-sm btn-outline-secondary" onclick="closeForm()"><i class="bi bi-x-lg"></i></button>
+          <div class="d-flex gap-1 align-items-center">
+            <button class="btn btn-sm btn-info text-white fw-semibold" onclick="scanFatura()" title="Fotografar/carregar fatura e preencher automaticamente">
+              <i class="bi bi-upc-scan me-1"></i>Scan
+            </button>
+            <button class="btn btn-sm btn-outline-secondary" onclick="closeForm()"><i class="bi bi-x-lg"></i></button>
+          </div>
         </div>
 
         <!-- TIPO -->
@@ -435,6 +445,49 @@
       </div>
       <div id="card-list"></div>
       <div class="text-muted mt-1" style="font-size:.72rem" id="table-info"></div>
+    </div>
+  </div>
+</div>
+
+<!-- SCAN OVERLAY -->
+<div id="scan-overlay" style="display:none;position:fixed;inset:0;z-index:99997;background:rgba(0,0,0,.82);overflow-y:auto;">
+  <div style="max-width:720px;margin:auto;padding:1rem 1rem 3rem;">
+    <div class="scan-card">
+      <div class="d-flex justify-content-between align-items-center mb-3">
+        <span style="font-weight:700;font-size:1rem;color:var(--text)"><i class="bi bi-upc-scan me-2 text-info"></i>Scan de Fatura</span>
+        <button onclick="closeScan()" class="btn btn-sm btn-outline-secondary"><i class="bi bi-x-lg"></i></button>
+      </div>
+      <!-- LOADING -->
+      <div id="scan-loading" class="text-center py-5">
+        <div class="spinner-border text-info mb-3" style="width:2.5rem;height:2.5rem;"></div>
+        <div id="scan-status" style="color:var(--muted);font-size:.9rem;">A processar imagem...</div>
+        <div style="font-size:.75rem;color:var(--muted);margin-top:.5rem;">Pode demorar alguns segundos na primeira vez</div>
+      </div>
+      <!-- RESULT -->
+      <div id="scan-result" style="display:none;">
+        <div class="row g-3">
+          <div class="col-md-5">
+            <img id="scan-preview" src="" style="width:100%;border-radius:8px;border:1px solid var(--border);max-height:340px;object-fit:contain;" />
+          </div>
+          <div class="col-md-7">
+            <div class="section-lbl mb-2">Dados extraídos — verifique e corrija se necessário</div>
+            <div class="row g-2" id="scan-fields"></div>
+            <button class="btn btn-accent w-100 mt-3 fw-semibold" onclick="applyScanResult()">
+              <i class="bi bi-check2-circle me-1"></i>Aplicar ao Formulário
+            </button>
+          </div>
+        </div>
+        <details class="mt-3">
+          <summary style="font-size:.73rem;cursor:pointer;color:var(--muted)"><i class="bi bi-eye me-1"></i>Texto OCR completo</summary>
+          <pre id="scan-raw" style="font-size:.68rem;max-height:130px;overflow-y:auto;white-space:pre-wrap;color:var(--muted);margin-top:.5rem;background:var(--surface2);padding:.5rem;border-radius:6px;"></pre>
+        </details>
+      </div>
+      <!-- ERROR -->
+      <div id="scan-error" style="display:none;" class="text-center py-4">
+        <i class="bi bi-exclamation-triangle text-warning" style="font-size:2rem;"></i>
+        <div id="scan-error-msg" style="color:var(--muted);margin-top:.5rem;"></div>
+        <button class="btn btn-sm btn-outline-secondary mt-3" onclick="scanFatura()"><i class="bi bi-arrow-repeat me-1"></i>Tentar outra imagem</button>
+      </div>
     </div>
   </div>
 </div>
@@ -1466,6 +1519,171 @@ function setDark(on) {
 }
 
 function toggleDarkFromCfg(cb) { setDark(cb.checked); }
+
+// ── SCAN FATURA (OCR) ─────────────────────────────────────────────────────────
+let _scanImgFile = null;
+
+function scanFatura() {
+  const inp = document.createElement('input');
+  inp.type = 'file';
+  inp.accept = 'image/*';
+  inp.onchange = e => { if (e.target.files[0]) _doScan(e.target.files[0]); };
+  inp.click();
+}
+
+async function _doScan(file) {
+  _scanImgFile = file;
+  const overlay = document.getElementById('scan-overlay');
+  overlay.style.display = 'block';
+  document.getElementById('scan-loading').style.display = 'block';
+  document.getElementById('scan-result').style.display  = 'none';
+  document.getElementById('scan-error').style.display   = 'none';
+
+  // Preview image
+  const reader = new FileReader();
+  reader.onload = e => { document.getElementById('scan-preview').src = e.target.result; };
+  reader.readAsDataURL(file);
+
+  try {
+    // Lazy-load Tesseract.js
+    if (!window.Tesseract) {
+      document.getElementById('scan-status').textContent = 'A carregar motor OCR (primeira vez pode demorar)...';
+      await _loadScript('https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js');
+    }
+    document.getElementById('scan-status').textContent = 'A reconhecer texto...';
+
+    const result = await Tesseract.recognize(file, 'por+eng', {
+      logger: m => {
+        if (m.status === 'recognizing text') {
+          document.getElementById('scan-status').textContent =
+            `A ler... ${Math.round((m.progress||0) * 100)}%`;
+        }
+      }
+    });
+
+    const raw = result.data.text;
+    document.getElementById('scan-raw').textContent = raw;
+
+    const parsed = _parseFuelReceipt(raw);
+    _renderScanFields(parsed);
+
+    document.getElementById('scan-loading').style.display = 'none';
+    document.getElementById('scan-result').style.display  = 'block';
+
+  } catch(e) {
+    console.error('OCR error', e);
+    document.getElementById('scan-loading').style.display   = 'none';
+    document.getElementById('scan-error-msg').textContent   = 'Erro: ' + e.message;
+    document.getElementById('scan-error').style.display     = 'block';
+  }
+}
+
+function _parseFuelReceipt(text) {
+  const r = { data: null, litros: null, preco_lt: null, valor: null, kms: null };
+
+  // ── DATA: DD/MM/YYYY ou YYYY-MM-DD ─────────────────────────────────────────
+  let dm = text.match(/(\d{2})[\/\-\.](\d{2})[\/\-\.](\d{4})/);
+  if (!dm) dm = text.match(/(\d{4})[\/\-\.](\d{2})[\/\-\.](\d{2})/);
+  if (dm) {
+    r.data = dm[1].length === 4
+      ? `${dm[1]}-${dm[2]}-${dm[3]}`     // YYYY-MM-DD
+      : `${dm[3]}-${dm[2]}-${dm[1]}`;    // DD/MM/YYYY → YYYY-MM-DD
+  }
+
+  // ── LITROS ─────────────────────────────────────────────────────────────────
+  // "Quantidade: 35,50" / "35,50 L" / "35.50L" / "LITROS 35.50"
+  const litPat = [
+    /(?:quant(?:idade)?|litros?|qty|qtd[ae]?|combust[a-z]*)\s*[:\-]?\s*(\d{1,3}[,\.]\d{2})/i,
+    /(\d{1,3}[,\.]\d{2})\s*(?:l(?:t(?:s)?|itros?)?)\b/i,
+  ];
+  for (const p of litPat) { const m = text.match(p); if (m) { r.litros = +m[1].replace(',','.'); break; } }
+
+  // ── PREÇO POR LITRO: 1,659 ou 1.659 (3 casas decimais) ────────────────────
+  const pricePat = [
+    /(?:pre[cç]o|price|p\.?\s*unit[a-z]*|p\s*\/\s*lt?|€\s*\/\s*lt?)\s*[:\-]?\s*(\d+[,\.]\d{3})/i,
+    /(\d+[,\.]\d{3})\s*€?\s*\/\s*(?:l(?:t)?)\b/i,
+    /(\d+[,\.]\d{3})\s*(?:€\/l|eur\/l)/i,
+  ];
+  for (const p of pricePat) { const m = text.match(p); if (m) { r.preco_lt = +m[1].replace(',','.'); break; } }
+
+  // ── TOTAL ──────────────────────────────────────────────────────────────────
+  const totPat = [
+    /(?:total|montante|importe|a\s*pagar|valor\s*total)[^\d]*?(\d{1,3}[,\.]\d{2})/i,
+    /total[^\n]*?(\d{1,3}[,\.]\d{2})/i,
+  ];
+  for (const p of totPat) { const m = text.match(p); if (m) { r.valor = +m[1].replace(',','.'); break; } }
+
+  // ── KMS ────────────────────────────────────────────────────────────────────
+  const kmm = text.match(/(?:km|quil[oó]m|odome|conta[\s-]?km|km\s*in[ií]cio)[:\s]*(\d{4,7})/i);
+  if (kmm) r.kms = +kmm[1];
+
+  return r;
+}
+
+function _renderScanFields(r) {
+  const fld = (id, label, type, val, step) => {
+    const haval = val !== null && val !== undefined && val !== '';
+    return `<div class="col-6">
+      <label class="form-label mb-1" style="font-size:.78rem;">${label}</label>
+      <input id="sc-${id}" type="${type}" ${step?`step="${step}"`:''}
+        class="form-control form-control-sm${haval?' filled':''}"
+        value="${haval ? val : ''}" placeholder="${haval?'':'não detectado'}" />
+    </div>`;
+  };
+  document.getElementById('scan-fields').innerHTML =
+    fld('data',   'Data',          'date',   r.data   || '') +
+    fld('litros', 'Litros',        'number', r.litros , '0.01') +
+    fld('preco',  'Preço/Lt (€)',  'number', r.preco_lt,'0.001') +
+    fld('valor',  'Total (€)',     'number', r.valor  , '0.01') +
+    fld('kms',    'Km início',     'number', r.kms    , '1') +
+    `<div class="col-12">
+      <label class="form-label mb-1" style="font-size:.78rem;">Obs</label>
+      <input id="sc-obs" type="text" class="form-control form-control-sm" placeholder="opcional" />
+    </div>`;
+}
+
+function applyScanResult() {
+  const v = id => (document.getElementById(id)||{}).value || '';
+  // Garantir que form está aberto em modo combustível
+  if (document.getElementById('form-col').classList.contains('d-none')) openForm('comb');
+  else setRecType('comb');
+
+  const data   = v('sc-data');
+  const litros = v('sc-litros');
+  const preco  = v('sc-preco');
+  const kms    = v('sc-kms');
+  const obs    = v('sc-obs');
+
+  if (data)   document.getElementById('f-data').value = data;
+  if (litros) document.getElementById('f-litros').value = litros;
+  if (preco)  document.getElementById('f-preco').value = preco;
+  if (kms)    document.getElementById('f-kms-inicio').value = kms;
+  if (obs)    document.getElementById('f-obs').value = obs;
+
+  calcKms(); calcValor();
+
+  // Adicionar imagem como anexo
+  if (_scanImgFile) {
+    const rd = new FileReader();
+    rd.onload = e => { currentThumbs.push({ dataUrl: e.target.result, name: _scanImgFile.name||'scan.jpg' }); renderThumbs(); };
+    rd.readAsDataURL(_scanImgFile);
+  }
+  closeScan();
+  showToast('✓ Dados extraídos aplicados');
+}
+
+function closeScan() {
+  document.getElementById('scan-overlay').style.display = 'none';
+  _scanImgFile = null;
+}
+
+function _loadScript(src) {
+  return new Promise((res, rej) => {
+    const s = document.createElement('script');
+    s.src = src; s.onload = res; s.onerror = rej;
+    document.head.appendChild(s);
+  });
+}
 
 // ── MOBILE VIEW ───────────────────────────────────────────────────────────────
 function toggleMobile() {
