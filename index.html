@@ -9,6 +9,7 @@
   <!-- Firebase compat SDK -->
   <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-database-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-auth-compat.js"></script>
   <style>
     /* ── LIGHT ── */
     :root {
@@ -114,6 +115,29 @@
     .navbar { flex-shrink:0; }
     @media(max-width:768px){ .hide-sm{display:none!important} }
 
+    /* ── AUTH OVERLAY (Google sign-in) ── */
+    #auth-overlay {
+      position:fixed; inset:0; z-index:100001;
+      background:var(--brand);
+      display:none; align-items:center; justify-content:center;
+    }
+    #auth-box {
+      background:#fff; border-radius:18px; padding:2rem 2rem 1.6rem;
+      width:300px; text-align:center; box-shadow:0 8px 32px rgba(0,0,0,.35);
+    }
+    #auth-title { font-size:1rem; font-weight:700; color:#1a3a5c; margin-bottom:.2rem; }
+    #auth-sub   { font-size:.75rem; color:#6c757d; margin-bottom:1.4rem; }
+    #auth-desc  { font-size:.82rem; color:#6c757d; margin-bottom:1rem; }
+    #btn-google {
+      width:100%; padding:.65rem 1rem; border:2px solid #dadce0; border-radius:10px;
+      background:#fff; cursor:pointer; font-size:.9rem; font-weight:600; color:#3c4043;
+      display:flex; align-items:center; justify-content:center; gap:.6rem;
+      transition:.15s; margin-bottom:.5rem;
+    }
+    #btn-google:hover { background:#f8f9fa; border-color:#bbb; }
+    #btn-google:active { background:#f0f0f0; }
+    #auth-error { color:#dc3545; font-size:.74rem; min-height:1.1em; margin-top:.3rem; }
+
     /* ── PIN OVERLAY ── */
     #pin-overlay {
       position:fixed; inset:0; z-index:99999;
@@ -180,6 +204,20 @@
 </head>
 <body>
 
+<!-- ── AUTH OVERLAY (Google sign-in — aparece só na 1ª vez por dispositivo) ── -->
+<div id="auth-overlay">
+  <div id="auth-box">
+    <div id="auth-title"><i class="bi bi-fuel-pump"></i> Combustível</div>
+    <div id="auth-sub">Anibal Fernandes</div>
+    <div id="auth-desc">Inicie sessão para aceder</div>
+    <button id="btn-google" onclick="signInWithGoogle()">
+      <svg width="20" height="20" viewBox="0 0 48 48"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.18 1.48-4.97 2.31-8.16 2.31-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/><path fill="none" d="M0 0h48v48H0z"/></svg>
+      Entrar com Google
+    </button>
+    <div id="auth-error"></div>
+  </div>
+</div>
+
 <!-- ── PIN OVERLAY ── -->
 <div id="pin-overlay">
   <div id="pin-box">
@@ -229,8 +267,8 @@
       sessionStorage.setItem('pin_ok','1');
       document.getElementById('pin-overlay').style.display = 'none';
       _pinReady = true;
-      if (_fbReady) renderAll(); // Firebase já carregou → renderizar já
-      // senão fbLoad() chama renderAll() quando terminar
+      if (_fbReady && _authReady) renderAll(); // Firebase + Auth já carregados → renderizar já
+      // senão fbLoad() / auth chama renderAll() quando terminar
     } else {
       document.getElementById('pin-error').textContent = 'PIN incorreto';
       const dots = document.getElementById('pin-dots');
@@ -632,12 +670,61 @@ firebase.initializeApp({
   messagingSenderId: "54277570969",
   appId:             "1:54277570969:web:9bb5ab8e8b765cdaf05308"
 });
-const _db = firebase.database();
+const _db   = firebase.database();
+const _auth = firebase.auth();
 
 // Cache em memória (carregado do Firebase no boot)
-let _fbCache = { locals: { Focus:[], Captur:[], Corsa:[] }, deleted:[] };
-let _fbReady  = false;
-let _pinReady = false;
+let _fbCache   = { locals: { Focus:[], Captur:[], Corsa:[] }, deleted:[] };
+let _fbReady   = false;
+let _pinReady  = false;
+let _authReady = false;
+
+// ── GOOGLE SIGN-IN ─────────────────────────────────────────────────────────────
+async function signInWithGoogle() {
+  const btn = document.getElementById('btn-google');
+  const err = document.getElementById('auth-error');
+  if (btn) { btn.disabled = true; btn.innerHTML = '<span class="spinner-border spinner-border-sm me-2"></span>A entrar...'; }
+  err.textContent = '';
+  try {
+    const provider = new firebase.auth.GoogleAuthProvider();
+    await _auth.signInWithPopup(provider);
+
+    // Autenticado com sucesso
+    _authReady = true;
+    document.getElementById('auth-overlay').style.display = 'none';
+
+    // Carregar dados
+    const pinSub = document.getElementById('pin-sub');
+    if (pinSub) pinSub.textContent = 'A carregar dados...';
+    await fbLoad();
+    if (pinSub) pinSub.textContent = 'Anibal Fernandes';
+
+    // Mostrar PIN
+    document.getElementById('pin-overlay').style.display = '';
+
+    if (sessionStorage.getItem('pin_ok') === '1') {
+      _pinReady = true;
+      renderAll();
+    }
+  } catch(e) {
+    err.textContent = e.code === 'auth/popup-closed-by-user' ? 'Login cancelado.' : 'Erro: ' + e.message;
+    if (btn) {
+      btn.disabled = false;
+      btn.innerHTML = '<svg width="20" height="20" viewBox="0 0 48 48"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.18 1.48-4.97 2.31-8.16 2.31-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/><path fill="none" d="M0 0h48v48H0z"/></svg> Entrar com Google';
+    }
+  }
+}
+
+// Observar mudanças de estado de autenticação
+_auth.onAuthStateChanged(user => {
+  if (!user && _authReady) {
+    // Sessão expirou externamente → forçar re-login
+    _authReady = false; _pinReady = false;
+    sessionStorage.removeItem('pin_ok');
+    document.getElementById('pin-overlay').style.display  = 'none';
+    document.getElementById('auth-overlay').style.display = 'flex';
+  }
+});
 
 // Firebase guarda arrays como objectos {0:{...},1:{...}} — converter de volta
 function fbToArray(val) {
@@ -668,7 +755,7 @@ async function fbLoad() {
       deleted: _fbCache.deleted.length
     }));
     _fbReady = true;
-    if (_pinReady) renderAll();
+    if (_pinReady && _authReady) renderAll();
   } catch(e) {
     console.warn('Firebase falhou, a usar localStorage:', e);
     ['Focus','Captur','Corsa'].forEach(car => {
@@ -678,7 +765,7 @@ async function fbLoad() {
     const del = localStorage.getItem('combustivel_deleted_v1');
     if (del) _fbCache.deleted = JSON.parse(del);
     _fbReady = true;
-    if (_pinReady) renderAll();
+    if (_pinReady && _authReady) renderAll();
   }
 }
 
@@ -1972,19 +2059,38 @@ loadXlHandle().then(h => {
   if (h) updateXlStatusUI();
 });
 
-// Carregar dados do Firebase antes de renderizar
+// ── BOOT SEQUENCE ─────────────────────────────────────────────────────────────
 (async () => {
   applyMobileView(); // restaurar preferência mobile/desktop
-  // Mostrar indicador de carregamento no PIN
+
+  // 1. Aguardar resolução do estado de autenticação Firebase
+  const user = await new Promise(resolve => {
+    const unsub = _auth.onAuthStateChanged(u => { unsub(); resolve(u); });
+  });
+
+  if (!user) {
+    // Não autenticado — mostrar ecrã de login Google
+    document.getElementById('pin-overlay').style.display  = 'none';
+    document.getElementById('auth-overlay').style.display = 'flex';
+    return; // Aguarda clique em "Entrar com Google" → signInWithGoogle() trata do resto
+  }
+
+  // 2. Autenticado — prosseguir
+  _authReady = true;
+  document.getElementById('auth-overlay').style.display = 'none';
+
+  // 3. Carregar dados do Firebase
   const pinSub = document.getElementById('pin-sub');
   if (pinSub) { pinSub.textContent = 'A carregar dados...'; }
   await fbLoad();
   if (pinSub) { pinSub.textContent = 'Anibal Fernandes'; }
-  // Se PIN já foi validado nesta sessão, renderizar imediatamente
+
+  // 4. Se PIN já foi validado nesta sessão, renderizar imediatamente
   if (sessionStorage.getItem('pin_ok') === '1') {
     _pinReady = true;
     renderAll();
   }
+  // else: PIN overlay já está visível, pinCheck() tratará do renderAll
 })();
 </script>
 </body>
