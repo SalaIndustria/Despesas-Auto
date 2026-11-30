@@ -209,7 +209,7 @@
   <div id="auth-box">
     <div id="auth-title"><i class="bi bi-fuel-pump"></i> Combustível</div>
     <div id="auth-sub">Anibal Fernandes</div>
-    <div id="auth-desc">Inicie sessão para aceder</div>
+    <div id="auth-desc">Inicie sessão com a conta autorizada</div>
     <button id="btn-google" onclick="signInWithGoogle()">
       <svg width="20" height="20" viewBox="0 0 48 48"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.18 1.48-4.97 2.31-8.16 2.31-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/><path fill="none" d="M0 0h48v48H0z"/></svg>
       Entrar com Google
@@ -298,8 +298,37 @@
     ['d0','d1','d2','d3'].forEach(id => document.getElementById(id).classList.remove('filled'));
     document.getElementById('pin-error').textContent = '';
     document.getElementById('pin-overlay').style.display = '';
+    if (typeof _auth !== 'undefined' && _auth) {
+      _auth.signOut().catch(() => {}).finally(() => location.reload());
+    } else {
+      location.reload();
+    }
   }
 </script>
+
+<!-- MIGRAÇÃO ÚNICA -->
+<div class="modal fade" id="migModal" data-bs-backdrop="static" data-bs-keyboard="false" tabindex="-1">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content">
+      <div class="modal-header" style="background:var(--brand);color:#fff">
+        <h6 class="modal-title mb-0"><i class="bi bi-cloud-arrow-up me-2"></i><span id="mig-title">Migrar dados para a nuvem</span></h6>
+      </div>
+      <div class="modal-body">
+        <p id="mig-text" class="mb-2">Os teus dados vão ser copiados <strong>uma única vez</strong> para a tua conta Firebase privada. A partir daí, os ficheiros públicos deixam de ser necessários.</p>
+        <ul id="mig-counts" class="small mb-2"></ul>
+        <div id="mig-status" class="small text-muted"></div>
+        <div id="mig-error" class="small text-danger mt-2"></div>
+        <div class="alert alert-warning py-2 px-2 mt-3 mb-0 small">
+          <i class="bi bi-shield-lock me-1"></i>Não feches esta janela durante a cópia.
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-outline-secondary btn-sm" id="mig-logout" onclick="sairApp()">Terminar sessão</button>
+        <button class="btn btn-accent btn-sm" id="mig-btn" onclick="migrateBaseData()"><i class="bi bi-cloud-arrow-up me-1"></i>Migrar agora</button>
+      </div>
+    </div>
+  </div>
+</div>
 
 <nav class="navbar navbar-dark px-3 py-2 d-flex justify-content-between">
   <span class="fw-bold text-white fs-6"><i class="bi bi-fuel-pump me-2"></i>Combustível</span>
@@ -312,7 +341,7 @@
     <button class="btn btn-sm btn-outline-light" id="dark-btn" onclick="toggleDark()" title="Modo escuro"><i class="bi bi-moon-stars"></i></button>
     <button class="btn btn-sm btn-outline-light" onclick="openSettings()" title="Configurações"><i class="bi bi-gear"></i></button>
     <button class="btn btn-sm btn-outline-light" id="mobile-btn" onclick="toggleMobile()" title="Versão telemóvel"><i class="bi bi-phone"></i></button>
-    <button class="btn btn-sm btn-outline-warning" onclick="sairApp()" title="Sair / bloquear"><i class="bi bi-box-arrow-right"></i></button>
+    <button class="btn btn-sm btn-outline-warning" onclick="sairApp()" title="Terminar sessão Google"><i class="bi bi-box-arrow-right"></i></button>
   </div>
 </nav>
 
@@ -673,73 +702,130 @@ firebase.initializeApp({
 const _db   = firebase.database();
 const _auth = firebase.auth();
 
+const ROOT_DB       = 'combustivel';   // compatível com a versão anterior
+const ROOT_DATA     = 'base_dados';    // base + fotos privadas
+const ALLOWED_EMAIL = 'anibalfernandes1969@gmail.com';
+const CARS          = ['Focus','Captur','Corsa'];
+
+function emptyCars() { return { Focus:[], Captur:[], Corsa:[] }; }
+
 // Cache em memória (carregado do Firebase no boot)
-let _fbCache   = { locals: { Focus:[], Captur:[], Corsa:[] }, deleted:[] };
+let _fbCache = {
+  locals:  emptyCars(),
+  deleted: [],
+  base:    emptyCars(),
+  images:  emptyCars(),
+  meta:    null
+};
 let _fbReady   = false;
 let _pinReady  = false;
 let _authReady = false;
+let _sessionStarting = false;
+
+function isAllowedUser(user) {
+  return !!user && String(user.email || '').toLowerCase() === ALLOWED_EMAIL;
+}
+
+function setAuthError(msg) {
+  const el = document.getElementById('auth-error');
+  if (el) el.textContent = msg || '';
+}
+
+const _googleBtnHtml = document.getElementById('btn-google')?.innerHTML || '';
+function resetGoogleButton() {
+  const btn = document.getElementById('btn-google');
+  if (!btn) return;
+  btn.disabled = false;
+  btn.innerHTML = _googleBtnHtml;
+}
 
 // ── GOOGLE SIGN-IN ─────────────────────────────────────────────────────────────
 async function signInWithGoogle() {
   const btn = document.getElementById('btn-google');
-  const err = document.getElementById('auth-error');
   if (btn) { btn.disabled = true; btn.innerHTML = '<span class="spinner-border spinner-border-sm me-2"></span>A entrar...'; }
-  err.textContent = '';
+  setAuthError('');
   try {
+    if (_auth.currentUser && isAllowedUser(_auth.currentUser)) {
+      await startSession(_auth.currentUser);
+      return;
+    }
     const provider = new firebase.auth.GoogleAuthProvider();
-    await _auth.signInWithPopup(provider);
+    const cred = await _auth.signInWithPopup(provider);
+    if (!isAllowedUser(cred.user)) {
+      await _auth.signOut();
+      const e = new Error(`Conta não autorizada. Usa ${ALLOWED_EMAIL}.`);
+      e.code = 'app/unauthorized';
+      throw e;
+    }
+    // onAuthStateChanged() inicia a sessão e carrega os dados
+  } catch(e) {
+    const msg = e.code === 'auth/popup-closed-by-user' ? 'Login cancelado.'
+              : e.code === 'auth/popup-blocked' ? 'Pop-up bloqueado — permite pop-ups para este site.'
+              : e.code === 'app/unauthorized' ? e.message
+              : 'Erro: ' + e.message;
+    setAuthError(msg);
+    resetGoogleButton();
+  }
+}
 
-    // Autenticado com sucesso
+async function startSession(user) {
+  if (_sessionStarting || _authReady) return;
+  _sessionStarting = true;
+  try {
     _authReady = true;
     document.getElementById('auth-overlay').style.display = 'none';
+    document.getElementById('pin-overlay').style.display = 'none';
 
-    // Carregar dados
     const pinSub = document.getElementById('pin-sub');
     if (pinSub) pinSub.textContent = 'A carregar dados...';
-    await fbLoad();
-    if (pinSub) pinSub.textContent = 'Anibal Fernandes';
 
-    // Mostrar PIN
-    document.getElementById('pin-overlay').style.display = '';
+    await fbLoad();
+
+    if (pinSub) pinSub.textContent = user.displayName || 'Anibal Fernandes';
+
+    // Primeira utilização: é preciso copiar a base para o Firebase.
+    if (!hasBaseData()) {
+      if (hasLocalSeed()) { showMigrationModal(); return; }
+      showDataError(); return;
+    }
 
     if (sessionStorage.getItem('pin_ok') === '1') {
       _pinReady = true;
       renderAll();
+    } else {
+      document.getElementById('pin-overlay').style.display = 'flex';
     }
   } catch(e) {
-    if (e.code === 'auth/operation-not-allowed' || e.code === 'auth/configuration-not-found') {
-      // Google Auth ainda não configurado no Firebase → fallback para PIN
-      console.warn('Google Auth não configurado — a usar modo PIN');
-      _authReady = true;
-      document.getElementById('auth-overlay').style.display = 'none';
-      const pinSub = document.getElementById('pin-sub');
-      if (pinSub) pinSub.textContent = 'A carregar dados...';
-      await fbLoad();
-      if (pinSub) pinSub.textContent = 'Anibal Fernandes';
-      document.getElementById('pin-overlay').style.display = '';
-      if (sessionStorage.getItem('pin_ok') === '1') { _pinReady = true; renderAll(); }
-      return;
-    }
-    const msg = e.code === 'auth/popup-closed-by-user' ? 'Login cancelado.'
-              : e.code === 'auth/popup-blocked' ? 'Pop-up bloqueado — permita pop-ups para este site.'
-              : 'Erro: ' + e.message;
-    err.textContent = msg;
-    if (btn) {
-      btn.disabled = false;
-      btn.innerHTML = '<svg width="20" height="20" viewBox="0 0 48 48"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.18 1.48-4.97 2.31-8.16 2.31-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/><path fill="none" d="M0 0h48v48H0z"/></svg> Entrar com Google';
-    }
+    console.error('Falha ao iniciar sessão:', e);
+    _authReady = false;
+    document.getElementById('auth-overlay').style.display = 'flex';
+    setAuthError('Não foi possível carregar os dados. Verifica a ligação e tenta novamente.');
+    resetGoogleButton();
+  } finally {
+    _sessionStarting = false;
   }
 }
 
 // Observar mudanças de estado de autenticação
 _auth.onAuthStateChanged(user => {
-  if (!user && _authReady) {
-    // Sessão expirou externamente → forçar re-login
-    _authReady = false; _pinReady = false;
+  if (!user) {
+    // Sessão terminou (logout, expiração ou conta não autorizada)
+    _authReady = false;
+    _pinReady = false;
+    _fbReady = false;
+    _fbCache = { locals: emptyCars(), deleted: [], base: emptyCars(), images: emptyCars(), meta: null };
     sessionStorage.removeItem('pin_ok');
     document.getElementById('pin-overlay').style.display  = 'none';
     document.getElementById('auth-overlay').style.display = 'flex';
+    resetGoogleButton();
+    return;
   }
+  if (!isAllowedUser(user)) {
+    _auth.signOut();
+    setAuthError(`Conta não autorizada. Usa ${ALLOWED_EMAIL}.`);
+    return;
+  }
+  startSession(user);
 });
 
 // Firebase guarda arrays como objectos {0:{...},1:{...}} — converter de volta
@@ -750,43 +836,74 @@ function fbToArray(val) {
 }
 
 async function fbLoad() {
+  const snap = await _db.ref(ROOT_DB).once('value');
+
+  // base_dados pode ainda não estar autorizado nas regras antigas do Firebase.
+  // Nesse caso tratamos como vazio e mostramos a migração (em vez de bloquear o login).
+  let dataSnap;
   try {
-    const snap = await Promise.race([
-      _db.ref('combustivel').once('value'),
-      new Promise((_,reject) => setTimeout(() => reject(new Error('timeout')), 8000))
-    ]);
-    const val = snap.val();
-    if (val) {
-      _fbCache.locals = {
-        Focus:  fbToArray(val.locals?.Focus),
-        Captur: fbToArray(val.locals?.Captur),
-        Corsa:  fbToArray(val.locals?.Corsa),
-      };
-      _fbCache.deleted = fbToArray(val.deleted);
+    dataSnap = await _db.ref(ROOT_DATA).once('value');
+  } catch(e) {
+    if (e && (e.code === 'PERMISSION_DENIED' || /permission/i.test(e.message || ''))) {
+      console.warn('base_dados ainda não está autorizado nas regras do Firebase.');
+      dataSnap = { val: () => null };
+    } else {
+      throw e;
     }
-    console.log('Firebase OK:', JSON.stringify({
+  }
+  const val = snap.val() || {};
+  const dv  = dataSnap.val() || {};
+
+  _fbCache.locals = {
+    Focus:  fbToArray(val.locals?.Focus),
+    Captur: fbToArray(val.locals?.Captur),
+    Corsa:  fbToArray(val.locals?.Corsa)
+  };
+  _fbCache.deleted = fbToArray(val.deleted);
+
+  _fbCache.base = {
+    Focus:  fbToArray(dv.base?.Focus),
+    Captur: fbToArray(dv.base?.Captur),
+    Corsa:  fbToArray(dv.base?.Corsa)
+  };
+  _fbCache.images = {
+    Focus:  fbToArray(dv.images?.Focus),
+    Captur: fbToArray(dv.images?.Captur),
+    Corsa:  fbToArray(dv.images?.Corsa)
+  };
+  _fbCache.meta = dv.meta || null;
+  _imgIndex = null;
+
+  _fbReady = true;
+  console.log('Firebase OK:', JSON.stringify({
+    base: {
+      Focus: _fbCache.base.Focus.length,
+      Captur: _fbCache.base.Captur.length,
+      Corsa: _fbCache.base.Corsa.length
+    },
+    locals: {
       Focus: _fbCache.locals.Focus.length,
       Captur: _fbCache.locals.Captur.length,
-      Corsa: _fbCache.locals.Corsa.length,
-      deleted: _fbCache.deleted.length
-    }));
-    _fbReady = true;
-    if (_pinReady && _authReady) renderAll();
-  } catch(e) {
-    console.warn('Firebase falhou, a usar localStorage:', e);
-    ['Focus','Captur','Corsa'].forEach(car => {
-      const d = localStorage.getItem('combustivel_extra_v1_' + car);
-      if (d) _fbCache.locals[car] = JSON.parse(d);
-    });
-    const del = localStorage.getItem('combustivel_deleted_v1');
-    if (del) _fbCache.deleted = JSON.parse(del);
-    _fbReady = true;
-    if (_pinReady && _authReady) renderAll();
-  }
+      Corsa: _fbCache.locals.Corsa.length
+    },
+    fotos: {
+      Focus: _fbCache.images.Focus.length,
+      Captur: _fbCache.images.Captur.length,
+      Corsa: _fbCache.images.Corsa.length
+    },
+    deleted: _fbCache.deleted.length,
+    schema: _fbCache.meta?.schema || 0
+  }));
 }
 
 function fbSave() {
-  _db.ref('combustivel').set(_fbCache)
+  // Actualiza apenas locals/deleted. Nunca reescreve o nó combustivel inteiro,
+  // para não apagar a base nem as fotos em base_dados.
+  const payload = JSON.parse(JSON.stringify({
+    locals: _fbCache.locals,
+    deleted: _fbCache.deleted
+  }));
+  _db.ref(ROOT_DB).update(payload)
     .then(() => console.log('Firebase guardado'))
     .catch(e => {
       console.warn('Firebase save falhou:', e);
@@ -795,7 +912,110 @@ function fbSave() {
         localStorage.setItem('combustivel_extra_v1_' + car, JSON.stringify(_fbCache.locals[car] || []));
       });
       localStorage.setItem('combustivel_deleted_v1', JSON.stringify(_fbCache.deleted));
+      showToast('Sem ligação à nuvem — guardado só neste dispositivo', 'warning');
     });
+}
+
+function hasBaseData() {
+  return !!(_fbCache.meta && _fbCache.meta.schema >= 2) &&
+    CARS.every(c => (_fbCache.base[c] || []).length > 0);
+}
+
+function hasLocalSeed() {
+  return typeof EXCEL_DATA !== 'undefined' &&
+    CARS.some(c => (EXCEL_DATA[c] || []).length > 0);
+}
+
+function showMigrationModal() {
+  const counts = CARS.map(c => {
+    const n = (typeof EXCEL_DATA !== 'undefined' ? (EXCEL_DATA[c] || []).length : 0);
+    const f = (typeof EXCEL_IMAGES !== 'undefined' ? (EXCEL_IMAGES[c] || []).length : 0);
+    return `<li><strong>${c}:</strong> ${n} registos · ${f} fotos</li>`;
+  }).join('');
+  document.getElementById('mig-title').textContent = 'Migrar dados para a nuvem';
+  document.getElementById('mig-text').innerHTML = 'Os teus dados vão ser copiados <strong>uma única vez</strong> para a tua conta Firebase privada. A partir daí, os ficheiros públicos deixam de ser necessários.';
+  document.getElementById('mig-counts').innerHTML = counts;
+  document.getElementById('mig-status').textContent = '';
+  document.getElementById('mig-error').textContent = '';
+  document.getElementById('mig-btn').style.display = '';
+  document.getElementById('mig-btn').disabled = false;
+  document.getElementById('mig-logout').style.display = '';
+  new bootstrap.Modal(document.getElementById('migModal'), { backdrop:'static', keyboard:false }).show();
+}
+
+function showDataError() {
+  document.getElementById('mig-title').textContent = 'Dados não encontrados';
+  document.getElementById('mig-text').textContent = 'A sessão foi iniciada, mas a base de dados privada está vazia ou indisponível. Não apagues os ficheiros locais. Termina sessão e tenta novamente.';
+  document.getElementById('mig-counts').innerHTML = '';
+  document.getElementById('mig-status').textContent = '';
+  document.getElementById('mig-error').textContent = '';
+  document.getElementById('mig-btn').style.display = 'none';
+  document.getElementById('mig-logout').style.display = '';
+  new bootstrap.Modal(document.getElementById('migModal'), { backdrop:'static', keyboard:false }).show();
+}
+
+async function migrateBaseData() {
+  const btn = document.getElementById('mig-btn');
+  const st  = document.getElementById('mig-status');
+  const er  = document.getElementById('mig-error');
+  if (btn.disabled) return;
+  btn.disabled = true;
+  er.textContent = '';
+  try {
+    const counts = {}, imgCounts = {};
+    let total = 0, totalImgs = 0;
+    for (const car of CARS) {
+      const base = (typeof EXCEL_DATA !== 'undefined' ? (EXCEL_DATA[car] || []) : []);
+      const imgs = (typeof EXCEL_IMAGES !== 'undefined' ? (EXCEL_IMAGES[car] || []) : []);
+      counts[car] = base.length;
+      imgCounts[car] = imgs.length;
+      total += base.length;
+      totalImgs += imgs.length;
+      st.textContent = `A copiar ${car}: ${base.length} registos e ${imgs.length} fotos...`;
+      await _db.ref(`${ROOT_DATA}/base/${car}`).set(JSON.parse(JSON.stringify(base)));
+      await _db.ref(`${ROOT_DATA}/images/${car}`).set(JSON.parse(JSON.stringify(imgs)));
+    }
+    st.textContent = 'A verificar a cópia...';
+    const [bs, is] = await Promise.all([
+      _db.ref(`${ROOT_DATA}/base`).once('value'),
+      _db.ref(`${ROOT_DATA}/images`).once('value')
+    ]);
+    const bv = bs.val() || {};
+    const iv = is.val() || {};
+    const got     = CARS.reduce((n,c) => n + fbToArray(bv[c]).length, 0);
+    const gotImgs = CARS.reduce((n,c) => n + fbToArray(iv[c]).length, 0);
+    if (got !== total || gotImgs !== totalImgs) {
+      throw new Error(`Verificação falhou: ${got}/${total} registos, ${gotImgs}/${totalImgs} fotos.`);
+    }
+    const meta = { schema: 2, migratedAt: new Date().toISOString(), counts, images: imgCounts };
+    await _db.ref(`${ROOT_DATA}/meta`).set(meta);
+
+    _fbCache.base = {
+      Focus: fbToArray(bv.Focus), Captur: fbToArray(bv.Captur), Corsa: fbToArray(bv.Corsa)
+    };
+    _fbCache.images = {
+      Focus: fbToArray(iv.Focus), Captur: fbToArray(iv.Captur), Corsa: fbToArray(iv.Corsa)
+    };
+    _fbCache.meta = meta;
+    _imgIndex = null;
+
+    const modal = bootstrap.Modal.getInstance(document.getElementById('migModal'));
+    if (modal) modal.hide();
+    showToast(`✓ ${got} registos e ${gotImgs} fotos migrados`);
+    if (sessionStorage.getItem('pin_ok') === '1') {
+      _pinReady = true;
+      renderAll();
+    } else {
+      document.getElementById('pin-overlay').style.display = 'flex';
+    }
+  } catch(e) {
+    console.error('Migração falhou:', e);
+    const perm = e && (e.code === 'PERMISSION_DENIED' || /permission/i.test(e.message || ''));
+    er.textContent = perm
+      ? 'Sem autorização para gravar em base_dados. Aplica primeiro as regras do Firebase e tenta novamente.'
+      : 'Falhou: ' + e.message + ' Tenta novamente.';
+    btn.disabled = false;
+  }
 }
 
 // ── STATE ────────────────────────────────────────────────────────────────────
@@ -847,10 +1067,12 @@ let _imgIndex = null;
 function getImgIndex() {
   if (_imgIndex) return _imgIndex;
   _imgIndex = {};
-  if (typeof EXCEL_IMAGES === 'undefined') return _imgIndex;
   for (const car of ['Focus','Captur','Corsa']) {
     _imgIndex[car] = {};
-    for (const img of (EXCEL_IMAGES[car] || [])) {
+    const fotos = (_fbCache.images[car] && _fbCache.images[car].length)
+      ? _fbCache.images[car]
+      : (typeof EXCEL_IMAGES !== 'undefined' ? (EXCEL_IMAGES[car] || []) : []);
+    for (const img of fotos) {
       const d = normalizeDate(img.date);
       if (!d) continue;
       if (!_imgIndex[car][d]) _imgIndex[car][d] = [];
@@ -860,35 +1082,84 @@ function getImgIndex() {
   return _imgIndex;
 }
 
-// Usa dados importados se existirem, senão usa EXCEL_DATA embutido
+// Base privada carregada do Firebase; EXCEL_DATA só serve para a migração inicial.
 function getBaseData(car) {
-  const imp = localStorage.getItem(IMPORT_KEY + '_' + car);
-  if (imp) return JSON.parse(imp);
-  return EXCEL_DATA[car] || [];
+  const cloud = _fbCache.base[car];
+  if (cloud && cloud.length) return cloud;
+  return (typeof EXCEL_DATA !== 'undefined' ? (EXCEL_DATA[car] || []) : []);
+}
+
+// Identificador "físico" do registo. Serve para não duplicar quando o mesmo
+// abastecimento existe na base (Excel) e nos registos locais (Firebase).
+function recordFingerprint(r) {
+  if (!r) return '';
+  const n = v => (v == null || v === '' || isNaN(Number(v))) ? '' : String(Math.round(Number(v) * 1000) / 1000);
+  const d = normalizeDate(r.data) || '';
+  const isDesp = r.rec_type === 'desp' || (Number(r.outras_desp) > 0 && !Number(r.litros));
+  if (isDesp) {
+    return ['d', d, n(r.outras_desp), String(r.obs || '').trim().toLowerCase()].join('|');
+  }
+  return ['c', d, n(r.kms_inicio), n(r.kms_fim), n(r.litros), n(r.valor)].join('|');
+}
+
+function mergePhotoLists(a, b) {
+  const out = [], seen = new Set();
+  [...(a || []), ...(b || [])].forEach(p => {
+    if (!p || !p.dataUrl || seen.has(p.dataUrl)) return;
+    seen.add(p.dataUrl);
+    out.push(p);
+  });
+  return out;
 }
 
 function getRecords(car) {
   const idx     = getImgIndex();
   const deleted = getDeletedIds();
-  const extra   = getLocalRecords(car)
-    .filter(r => !deleted.includes(r.id));
-  // Map local overrides by ID (edits to base records)
-  const localById = {};
-  extra.forEach(r => { if (r.id) localById[r.id] = r; });
-  const baseData  = getBaseData(car);
-  const baseIds   = new Set(baseData.map(r => r.id));
-  const base      = baseData
+  const baseData = getBaseData(car);
+  const extra    = getLocalRecords(car).filter(r => !deleted.includes(r.id));
+
+  const baseById = new Map(baseData.map(r => [r.id, r]));
+  const baseByFp = new Map();
+  baseData.forEach(r => {
+    const fp = recordFingerprint(r);
+    if (fp && !baseByFp.has(fp)) baseByFp.set(fp, r);
+  });
+
+  // Junta edições locais aos registos base e junta duplicados por impressão digital.
+  const mergedInto = new Map(); // id do registo base → registo local
+  const newLocals  = [];
+  extra.forEach(l => {
+    if (baseById.has(l.id)) { mergedInto.set(l.id, l); return; }
+    const b = baseByFp.get(recordFingerprint(l));
+    if (b) { mergedInto.set(b.id, l); return; }
+    newLocals.push(l);
+  });
+
+  const base = baseData
     .filter(r => !deleted.includes(r.id))
     .map(r => {
-      // Use local override if this record was edited
-      if (localById[r.id]) return localById[r.id];
       const normDate = normalizeDate(r.data);
       const excelFotos = (idx[car] && normDate && idx[car][normDate]) ? idx[car][normDate] : [];
+      const local = mergedInto.get(r.id);
+      if (local) {
+        return {
+          ...r, ...local, id: r.id,
+          data: normalizeDate(local.data) || normDate,
+          _source: 'excel',
+          fotos: mergePhotoLists(excelFotos, local.fotos || [])
+        };
+      }
       return { ...r, data: normDate, _source: 'excel', fotos: excelFotos };
     });
-  // Only append truly new local records (not overrides of base records)
-  const newLocals = extra.filter(r => !baseIds.has(r.id));
-  return [...base, ...newLocals];
+
+  const locals = newLocals.map(l => ({
+    ...l,
+    data: normalizeDate(l.data) || l.data,
+    _source: 'local',
+    fotos: mergePhotoLists([], l.fotos || [])
+  }));
+
+  return [...base, ...locals];
 }
 
 function getLocalRecords(car) {
@@ -1029,7 +1300,7 @@ function renderTable() {
     const isLocal = r._source === 'local';
     const typeIcon = isDesp ? '<i class="bi bi-receipt text-warning me-1" title="Outra despesa"></i>' : '<i class="bi bi-fuel-pump text-primary me-1" title="Combustível"></i>';
     return `<tr class="${rowCls}">
-      <td><input type="checkbox" class="chk-row" data-id="${r.id}" data-src="${r._source||'excel'}" /></td>
+      <td><input type="checkbox" class="chk-row" data-id="${esc(r.id)}" data-src="${esc(r._source||'excel')}" /></td>
       <td class="text-nowrap">${typeIcon}${fmtDate(r.data)}${isLocal?'<span class="text-success ms-1" title="Novo">●</span>':''}</td>
       <td class="text-end">${r.kms_feitos>0?fmtN(r.kms_feitos,0):''}</td>
       <td class="text-end">${r.litros>0?fmtN(r.litros,2):''}</td>
@@ -1037,12 +1308,12 @@ function renderTable() {
       <td class="text-end fw-semibold">${r.valor>0?fmt(r.valor):isDesp?'':''}</td>
       <td class="text-end hide-sm">${r.media>0&&r.media<30?fmtN(r.media,2):''}</td>
       <td class="text-end hide-sm fw-semibold ${isDesp?'text-warning':''}">${isDesp?fmt(r.outras_desp):''}</td>
-      <td style="max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:.8rem" title="${r.obs||''}">${r.obs||''}</td>
+      <td style="max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:.8rem" title="${esc(r.obs||'')}">${esc(r.obs||'')}</td>
       <td class="text-center text-nowrap">
         ${(r.fotos||[]).filter(f=>f.dataUrl).length?`<i class="bi bi-images text-info me-1" title="${r.fotos.length} foto(s)"></i>`:''}
-        <button class="btn btn-link btn-sm p-0 me-1 text-primary" onclick="viewDetail('${r.id}')" title="Ver"><i class="bi bi-eye"></i></button>
-        <button class="btn btn-link btn-sm p-0 me-1 text-warning" onclick="editRecord('${r.id}')" title="Editar"><i class="bi bi-pencil"></i></button>
-        <button class="btn btn-link btn-sm p-0 text-danger" onclick="deleteRecord('${r.id}')" title="Eliminar"><i class="bi bi-trash"></i></button>
+        <button class="btn btn-link btn-sm p-0 me-1 text-primary" onclick="viewDetail(${jsArg(r.id)})" title="Ver"><i class="bi bi-eye"></i></button>
+        <button class="btn btn-link btn-sm p-0 me-1 text-warning" onclick="editRecord(${jsArg(r.id)})" title="Editar"><i class="bi bi-pencil"></i></button>
+        <button class="btn btn-link btn-sm p-0 text-danger" onclick="deleteRecord(${jsArg(r.id)})" title="Eliminar"><i class="bi bi-trash"></i></button>
       </td>
     </tr>`;
   }).join('');
@@ -1079,12 +1350,12 @@ function renderTable() {
         <span class="mob-card-date">${typeIcon}${fmtDate(r.data)}${isLocal?'<span class="text-success ms-1">●</span>':''}${fotoIcon}</span>
         ${amount}
       </div>
-      ${r.obs ? `<div class="mob-card-obs">${r.obs}</div>` : ''}
+      ${r.obs ? `<div class="mob-card-obs">${esc(r.obs)}</div>` : ''}
       ${sub ? `<div class="mob-card-sub">${sub}</div>` : ''}
       <div class="mob-card-actions">
-        <button class="btn btn-outline-primary btn-sm" onclick="viewDetail('${r.id}')"><i class="bi bi-eye me-1"></i>Ver</button>
-        <button class="btn btn-outline-warning btn-sm" onclick="editRecord('${r.id}')"><i class="bi bi-pencil me-1"></i>Editar</button>
-        <button class="btn btn-outline-danger btn-sm" onclick="deleteRecord('${r.id}')"><i class="bi bi-trash"></i></button>
+        <button class="btn btn-outline-primary btn-sm" onclick="viewDetail(${jsArg(r.id)})"><i class="bi bi-eye me-1"></i>Ver</button>
+        <button class="btn btn-outline-warning btn-sm" onclick="editRecord(${jsArg(r.id)})"><i class="bi bi-pencil me-1"></i>Editar</button>
+        <button class="btn btn-outline-danger btn-sm" onclick="deleteRecord(${jsArg(r.id)})"><i class="bi bi-trash"></i></button>
       </div>
     </div>`;
   }).join('');
@@ -1264,11 +1535,13 @@ function editRecord(id) {
 
 function deleteRecord(id) {
   if (!confirm('Eliminar este registo?')) return;
-  const isLocal = getLocalRecords(activeCar).some(r => r.id === id);
-  if (isLocal) {
+  const isBase = getBaseData(activeCar).some(r => r.id === id);
+  if (isBase) {
+    // Pode existir uma edição local; remove-a e marca o registo base como eliminado.
     saveLocal(activeCar, getLocalRecords(activeCar).filter(r => r.id !== id));
-  } else {
     markDeleted(id);
+  } else {
+    saveLocal(activeCar, getLocalRecords(activeCar).filter(r => r.id !== id));
   }
   renderAll();
 }
@@ -1310,8 +1583,8 @@ function viewDetail(id) {
   if (!r) return;
   detailId = id;
   const isLocal = r._source !== 'excel';
-  const fotosHtml = (r.fotos||[]).map(p=>
-    `<img src="${p.dataUrl}" class="rounded border me-1 mb-1" style="height:72px;cursor:pointer" onclick="openLb('${p.dataUrl}')" title="${p.name}" />`
+  const fotosHtml = (r.fotos||[]).filter(p=>p && p.dataUrl).map(p=>
+    `<img src="${esc(p.dataUrl)}" class="rounded border me-1 mb-1" style="height:72px;cursor:pointer" onclick="openLb(${jsArg(p.dataUrl)})" title="${esc(p.name||'')}" />`
   ).join('') || '<span class="text-muted small">Sem fotos</span>';
 
   document.getElementById('det-body').innerHTML = `
@@ -1326,7 +1599,7 @@ function viewDetail(id) {
       <div class="col-4"><strong>Valor:</strong><div class="fw-bold text-primary">${fmt(r.valor)||'—'}</div></div>
       <div class="col-6"><strong>Média:</strong><div>${r.media&&r.media<30?fmtN(r.media,2)+' L/100km':'—'}</div></div>
       <div class="col-6"><strong>Outras Desp.:</strong><div class="${r.outras_desp?'fw-bold text-warning':''}">${r.outras_desp?fmt(r.outras_desp):'—'}</div></div>
-      ${r.obs?`<div class="col-12"><strong>Obs:</strong><div>${r.obs}</div></div>`:''}
+      ${r.obs?`<div class="col-12"><strong>Obs:</strong><div>${esc(r.obs)}</div></div>`:''}
       <div class="col-12"><strong>Documentos:</strong><div class="mt-1 d-flex flex-wrap">${fotosHtml}</div></div>
     </div>`;
 
@@ -1381,7 +1654,7 @@ function renderThumbs() {
   const area = document.getElementById('thumbs-area');
   area.innerHTML = currentThumbs.map((t,i)=>`
     <div class="thumb-wrap">
-      <img src="${t.dataUrl}" title="${t.name}" onclick="openLb('${t.dataUrl}')" />
+      <img src="${esc(t.dataUrl)}" title="${esc(t.name||'')}" onclick="openLb(${jsArg(t.dataUrl)})" />
       <button class="rm" onclick="removeThumb(${i})">&times;</button>
     </div>`).join('');
 }
@@ -1412,6 +1685,14 @@ function setTypeFilter(type) {
 
 
 // ── HELPERS ──────────────────────────────────────────────────────────────────
+function esc(v) {
+  return String(v ?? '').replace(/[&<>"']/g, c => ({
+    '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'
+  }[c]));
+}
+// Argumento seguro para onclick="fn(...)" (aspas, barras e HTML incluídos)
+function jsArg(v) { return esc(JSON.stringify(String(v ?? ''))); }
+
 function fmt(v) {
   if (v==null) return '';
   return new Intl.NumberFormat('pt-PT',{style:'currency',currency:'EUR'}).format(v);
@@ -1422,8 +1703,9 @@ function fmtN(v, dec) {
 }
 function fmtDate(d) {
   if (!d) return '';
-  const [y,m,dd] = d.split('-');
-  return `${dd}/${m}/${y}`;
+  const m = String(d).match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (!m) return esc(d);
+  return `${m[3]}/${m[2]}/${m[1]}`;
 }
 
 // ── INDEXEDDB ─────────────────────────────────────────────────────────────────
@@ -1564,7 +1846,7 @@ function updateXlStatusUI() {
   // navbar
   const nav = document.getElementById('xl-status');
   if (nav) nav.innerHTML = name
-    ? `<i class="bi bi-link-45deg text-success me-1"></i>${name}`
+    ? `<i class="bi bi-link-45deg text-success me-1"></i>${esc(name)}`
     : '';
   // settings modal (se estiver aberto)
   const nm = document.getElementById('cfg-linked-name');
@@ -1730,7 +2012,7 @@ function _renderScanFields(r) {
       <label class="form-label mb-1" style="font-size:.78rem;">${label}</label>
       <input id="sc-${id}" type="${type}" ${step?`step="${step}"`:''}
         class="form-control form-control-sm${haval?' filled':''}"
-        value="${haval ? val : ''}" placeholder="${haval?'':'não detectado'}" />
+        value="${haval ? esc(val) : ''}" placeholder="${haval?'':'não detectado'}" />
     </div>`;
   };
   document.getElementById('scan-fields').innerHTML =
@@ -1818,18 +2100,13 @@ async function openSettings() {
   document.getElementById('cfg-active-car').textContent = activeCar;
   document.getElementById('cfg-saveas-note').style.display = window.showSaveFilePicker ? 'none' : 'block';
   updateXlStatusUI();
-  // Import status
+  // Estado da base privada
   const imp = document.getElementById('cfg-import-status');
   if (imp) {
-    if (hasImportedData()) {
-      const tots = ['Focus','Captur','Corsa'].map(c => {
-        const d = localStorage.getItem(IMPORT_KEY+'_'+c);
-        return d ? `${c}: ${JSON.parse(d).length}` : null;
-      }).filter(Boolean).join(' · ');
-      imp.innerHTML = `<span class="text-success"><i class="bi bi-check-circle me-1"></i>Dados importados — ${tots}</span>`;
-    } else {
-      imp.innerHTML = '<span class="text-muted">A usar dados internos (data.js)</span>';
-    }
+    const tots = ['Focus','Captur','Corsa']
+      .map(c => `${c}: ${getBaseData(c).length}`)
+      .join(' · ');
+    imp.innerHTML = `<span class="text-success"><i class="bi bi-cloud-check me-1"></i>Base privada — ${esc(tots)}</span>`;
   }
   // Photo count
   const cnt = await photosCount();
@@ -1925,12 +2202,16 @@ function resetToBuiltin() {
 }
 
 async function fullReset() {
-  if (!confirm('RESET COMPLETO: apaga dados importados, registos novos e banco de fotos.\nTudo volta ao estado inicial. Continuar?')) return;
+  if (!confirm('RESET COMPLETO: apaga registos novos, edições e o banco de fotos local.\nOs dados base originais são mantidos. Continuar?')) return;
+  _fbCache.locals = emptyCars();
+  _fbCache.deleted = [];
+  fbSave();
   ['Focus','Captur','Corsa'].forEach(c => {
     localStorage.removeItem(IMPORT_KEY+'_'+c);
     localStorage.removeItem(STORE_KEY+'_'+c);
   });
   await photosClear();
+  _imgIndex = null;
   renderAll();
   openSettings();
   showToast('Reset completo efectuado', 'danger');
@@ -1972,14 +2253,13 @@ async function openPhotoBank() {
   // Build simple picker inside a modal
   let html = '<div class="d-flex flex-wrap gap-2">';
   photos.forEach(p => {
-    html += `<div class="thumb-wrap" style="cursor:pointer" onclick="pickFromBank('${p.id}',this)" title="${p.name}">
-      <img src="${p.dataUrl}" style="width:80px;height:80px;object-fit:cover;border-radius:6px;border:2px solid var(--border)" />
-      <div style="font-size:.62rem;text-align:center;max-width:80px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${p.name}</div>
+    html += `<div class="thumb-wrap" style="cursor:pointer" onclick="pickFromBank(${jsArg(p.id)},this)" title="${esc(p.name||'')}">
+      <img src="${esc(p.dataUrl)}" style="width:80px;height:80px;object-fit:cover;border-radius:6px;border:2px solid var(--border)" />
+      <div style="font-size:.62rem;text-align:center;max-width:80px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(p.name||'')}</div>
     </div>`;
   });
   html += '</div>';
   document.getElementById('pb-body').innerHTML = html;
-  document.getElementById('pb-all-photos', JSON.stringify(photos));
   window._pbPhotos = photos;
   new bootstrap.Modal(document.getElementById('pbModal')).show();
 }
@@ -2076,38 +2356,12 @@ loadXlHandle().then(h => {
 });
 
 // ── BOOT SEQUENCE ─────────────────────────────────────────────────────────────
-(async () => {
-  applyMobileView(); // restaurar preferência mobile/desktop
+applyMobileView(); // restaurar preferência mobile/desktop
 
-  // 1. Aguardar resolução do estado de autenticação Firebase
-  const user = await new Promise(resolve => {
-    const unsub = _auth.onAuthStateChanged(u => { unsub(); resolve(u); });
-  });
-
-  if (!user) {
-    // Não autenticado — mostrar ecrã de login Google
-    document.getElementById('pin-overlay').style.display  = 'none';
-    document.getElementById('auth-overlay').style.display = 'flex';
-    return; // Aguarda clique em "Entrar com Google" → signInWithGoogle() trata do resto
-  }
-
-  // 2. Autenticado — prosseguir
-  _authReady = true;
-  document.getElementById('auth-overlay').style.display = 'none';
-
-  // 3. Carregar dados do Firebase
-  const pinSub = document.getElementById('pin-sub');
-  if (pinSub) { pinSub.textContent = 'A carregar dados...'; }
-  await fbLoad();
-  if (pinSub) { pinSub.textContent = 'Anibal Fernandes'; }
-
-  // 4. Se PIN já foi validado nesta sessão, renderizar imediatamente
-  if (sessionStorage.getItem('pin_ok') === '1') {
-    _pinReady = true;
-    renderAll();
-  }
-  // else: PIN overlay já está visível, pinCheck() tratará do renderAll
-})();
+// O estado de autenticação é tratado por _auth.onAuthStateChanged():
+//   sem sessão  → ecrã de login Google
+//   com sessão  → carregar dados privados e mostrar PIN/app
+// Não há qualquer fallback que permita entrar sem autenticação.
 </script>
 </body>
 </html>
